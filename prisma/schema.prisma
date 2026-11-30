@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// کارا — اسکلت MVP پلتفرم B2B SaaS (نسخه ۲.۰ + دلتا ۲.۱)
+// قرارداد کلیدی: در تمام جداول چندمستأجری ستون orgId موجود و
+// ایندکس‌شده است (کلید شاردینگ آینده با Citus بر org_id).
+// مبالغ به‌صورت BigInt تومان ذخیره می‌شوند (در نسخه عملیاتی: ریال).
+// ============================================================
+
+// کاربر سیستمی — ورود فقط با شماره موبایل (OTP)
+model User {
+  id         String   @id @default(cuid())
+  phone      String   @unique
+  name       String?
+  systemRole String   @default("NONE") // NONE | SUPERADMIN | FINANCE | SUPPORT | CONTENT | AUDITOR
+  status     String   @default("ACTIVE") // ACTIVE | INVITED | DELETED
+  createdAt  DateTime @default(now())
+
+  memberships OrgMember[]
+  sessions    Session[]
+  auditLogs   AuditLog[]  @relation("actorLogs")
+  tickets     Ticket[]
+  ticketMessages TicketMessage[]
+
+  @@index([systemRole])
+}
+
+// سازمان (مستأجر) — ریشه کلید شاردینگ آینده
+model Organization {
+  id         String   @id @default(cuid())
+  name       String
+  status     String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  invoiceSeq Int      @default(0) // شماره‌گذاری فاکتور به‌ازای هر سازمان
+  createdAt  DateTime @default(now())
+
+  members       OrgMember[]
+  wallet        Wallet?
+  subscriptions Subscription[]
+  customers     Customer[]
+  invoices      Invoice[]
+  tickets       Ticket[]
+  txns          Txn[]
+  auditLogs     AuditLog[] @relation("orgLogs")
+}
+
+model OrgMember {
+  id          String   @id @default(cuid())
+  orgId       String
+  userId      String
+  role        String // OWNER | ADMIN | ACCOUNTANT | OPERATOR | VIEWER
+  status      String   @default("ACTIVE")
+  invitedById String?
+  createdAt   DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [userId], references: [id])
+
+  @@unique([orgId, userId])
+  @@index([orgId])
+  @@index([userId])
+}
+
+// پلن با نسخه‌بندی قیمت — تغییر قیمت هرگز اشتراک فعال را تغییر نمی‌دهد (دلتا ۲.۱-۳)
+model Plan {
+  id       String        @id @default(cuid())
+  code     String        @unique
+  name     String
+  versions PlanVersion[]
+}
+
+model PlanVersion {
+  id            String         @id @default(cuid())
+  planId        String
+  price         BigInt // تومان
+  effectiveFrom DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+
+  plan          Plan           @relation(fields: [planId], references: [id])
+  features      PlanFeature[]
+  subscriptions Subscription[]
+
+  @@index([planId])
+}
+
+model PlanFeature {
+  id            String @id @default(cuid())
+  planVersionId String
+  key           String // maxUsers | maxInvoicesPerMonth | moadian
+  value         String // '-1' = نامحدود؛ moadian: none | included
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id])
+
+  @@index([planVersionId])
+}
+
+model Subscription {
+  id            String    @id @default(cuid())
+  orgId         String
+  planVersionId String
+  status        String // ACTIVE | GRACE | SUSPENDED | CANCELED
+  periodStart   DateTime  @default(now())
+  periodEnd     DateTime
+  graceEnd      DateTime?
+  createdAt     DateTime  @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id])
+  planVersion PlanVersion  @relation(fields: [planVersionId], references: [id])
+
+  @@index([orgId, status])
+}
+
+model Wallet {
+  id      String @id @default(cuid())
+  orgId   String @unique
+  balance BigInt @default(0) // تومان
+
+  org Organization @relation(fields: [orgId], references: [id])
+}
+
+// تراکنش مالی منطقی
+model Txn {
+  id         String   @id @default(cuid())
+  orgId      String
+  kind       String // TOPUP_GATEWAY | TOPUP_TRANSFER | CHARGE_SUBSCRIPTION | CUSTOMER_PAYMENT | REFUND
+  status     String // PENDING | PENDING_APPROVAL | SUCCESS | FAILED
+  method     String? // MOCK_GATEWAY | BANK_TRANSFER
+  gatewayRef String?
+  amount     BigInt // تومان
+  meta       String? // JSON
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  org    Organization  @relation(fields: [orgId], references: [id])
+  ledger LedgerEntry[]
+
+  @@index([orgId, status])
+  @@index([status])
+}
+
+// دفترچه دوطرفه — هر تغییر موجودی قابل ردیابی و ممیزه (دلتا ۲.۱-۶)
+model LedgerEntry {
+  id          String   @id @default(cuid())
+  txnId       String
+  accountCode String // wallet:{orgId} | gateway_clearing | revenue:{orgId} | cash:{orgId}
+  orgId       String?
+  debit       BigInt   @default(0)
+  credit      BigInt   @default(0)
+  createdAt   DateTime @default(now())
+
+  txn Txn @relation(fields: [txnId], references: [id])
+
+  @@index([accountCode])
+  @@index([txnId])
+}
+
+// CRM پایه
+model Customer {
+  id        String    @id @default(cuid())
+  orgId     String
+  name      String
+  phone     String?
+  email     String?
+  note      String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  invoices Invoice[]
+
+  @@index([orgId])
+}
+
+// نرخ مالیات بر ارزش افزوده — پارامتر قابل‌تنظیم با تاریخ اعمال (دلتا ۲.۱-۱)
+model TaxRate {
+  id            String   @id @default(cuid())
+  rate          Int // درصد
+  effectiveFrom DateTime
+  createdById   String?
+  createdAt     DateTime @default(now())
+}
+
+model Invoice {
+  id            String    @id @default(cuid())
+  orgId         String
+  customerId    String
+  number        Int? // هنگام صدور تخصیص می‌یابد
+  status        String    @default("DRAFT") // DRAFT | ISSUED | SENT | PAID | CANCELED
+  issueDate     DateTime?
+  dueDate       DateTime?
+  subtotal      BigInt
+  taxRate       Int
+  taxAmount     BigInt
+  total         BigInt
+  moadianRef    String?
+  moadianStatus String?
+  moadianSentAt DateTime?
+  paidAt        DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  org      Organization  @relation(fields: [orgId], references: [id])
+  customer Customer      @relation(fields: [customerId], references: [id])
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([orgId, status])
+  @@index([orgId, createdAt])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Int
+  unitPrice   BigInt
+  total       BigInt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+}
+
+// پرداخت مشتری به فاکتور (خارج از کیف پول سازمان)
+model Payment {
+  id        String   @id @default(cuid())
+  orgId     String
+  invoiceId String
+  method    String
+  amount    BigInt
+  status    String
+  paidAt    DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([orgId])
+  @@index([invoiceId])
+}
+
+model Ticket {
+  id        String   @id @default(cuid())
+  orgId     String?
+  userId    String
+  subject   String
+  priority  String   @default("NORMAL") // LOW | NORMAL | HIGH
+  status    String   @default("OPEN") // OPEN | ANSWERED | CLOSED
+  createdAt DateTime @default(now())
+
+  org      Organization?   @relation(fields: [orgId], references: [id])
+  user     User            @relation(fields: [userId], references: [id])
+  messages TicketMessage[]
+
+  @@index([status])
+  @@index([orgId])
+}
+
+model TicketMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  authorId   String
+  authorSide String // USER | ADMIN
+  body       String
+  createdAt  DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  author User   @relation(fields: [authorId], references: [id])
+
+  @@index([ticketId])
+}
+
+model Session {
+  id          String    @id @default(cuid())
+  userId      String
+  refreshHash String
+  userAgent   String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+// Audit Log تغییرناپذیر — append-only (دلتا ۲.۱ و بخش د پنل ادمین)
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  orgId     String?
+  action    String
+  entity    String
+  entityId  String?
+  before    String?
+  after     String?
+  createdAt DateTime @default(now())
+
+  actor User?         @relation("actorLogs", fields: [actorId], references: [id])
+  org   Organization? @relation("orgLogs", fields: [orgId], references: [id])
+
+  @@index([action])
+  @@index([orgId])
+}
+
+// رویدادهای رفتاری — در فاز ۳ به پایپ‌لاین ClickHouse منتقل می‌شود
+model Event {
+  id        String   @id @default(cuid())
+  orgId     String?
+  userId    String?
+  type      String
+  payload   String?
+  createdAt DateTime @default(now())
+
+  @@index([type])
+}
