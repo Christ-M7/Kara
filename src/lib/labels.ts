@@ -1,0 +1,88 @@
+// برچسب‌های فارسی وضعیت‌ها و نقش‌ها
+
+export const INVOICE_STATUS: Record<string, string> = {
+  DRAFT: 'پیش‌نویس',
+  ISSUED: 'صادرشده',
+  SENT: 'ارسال به مؤدیان',
+  PAID: 'پرداخت‌شده',
+  CANCELED: 'ابطال‌شده',
+}
+
+export const TXN_STATUS: Record<string, string> = {
+  PENDING: 'در انتظار پرداخت',
+  PENDING_APPROVAL: 'در انتظار تایید مالی',
+  SUCCESS: 'موفق',
+  FAILED: 'ناموفق',
+}
+
+export const TXN_KIND: Record<string, string> = {
+  TOPUP_GATEWAY: 'شارژ درگاه',
+  TOPUP_TRANSFER: 'حواله بانکی',
+  CHARGE_SUBSCRIPTION: 'کسر اشتراک',
+  CUSTOMER_PAYMENT: 'پرداخت مشتری',
+  REFUND: 'بازگشت وجه',
+}
+
+export const ORG_ROLES: Record<string, string> = {
+  OWNER: 'مالک',
+  ADMIN: 'مدیر',
+  ACCOUNTANT: 'حسابدار',
+  OPERATOR: 'اپراتور',
+  VIEWER: 'مشاهده‌گر',
+}
+
+export const SYSTEM_ROLES: Record<string, string> = {
+  NONE: 'کاربر عادی',
+  SUPERADMIN: 'ابرادمین',
+  FINANCE: 'مدیر مالی',
+  SUPPORT: 'پشتیبانی',
+  CONTENT: 'مدیر محتوا',
+  AUDITOR: 'ممیز',
+}
+
+export const SUB_STATUS: Record<string, string> = {
+  ACTIVE: 'فعال',
+  GRACE: 'دوره مهلت',
+  SUSPENDED: 'تعلیق‌شده',
+  CANCELED: 'لغوشده',
+}
+
+export const TICKET_STATUS: Record<string, string> = {
+  OPEN: 'باز',
+  ANSWERED: 'پاسخ داده‌شده',
+  CLOSED: 'بسته',
+}
+
+export const TICKET_PRIORITY: Record<string, string> = {
+  LOW: 'کم',
+  NORMAL: 'عادی',
+  HIGH: 'زیاد',
+}
+
+export const MEMBER_STATUS: Record<string, string> = {
+  ACTIVE: 'فعال',
+  INVITED: 'دعوت‌شده (هنوز وارد نشده)',
+  REMOVED: 'حذف‌شده',
+}
+
+export function featureLabel(key: string, value: string): string {
+  const n = Number(value)
+  if (key === 'maxUsers') return n === -1 ? 'کاربران نامحدود' : `حداکثر ${n.toLocaleString('fa-IR')} کاربر`
+  if (key === 'maxInvoicesPerMonth') return n === -1 ? 'فاکتور نامحدود' : `${n.toLocaleString('fa-IR')} فاکتور در ماه`
+  if (key === 'moadian') return value === 'included' ? 'اتصال به سامانه مؤدیان' : 'بدون اتصال به مؤدیان'
+  return `${key}: ${value}`
+}
+
+// نسخه برای مقدارهای تجزیه‌شده از entitlements (null = نامحدود)
+export function featureValueLabel(key: string, value: number | string | null): string {
+  if (key === 'maxUsers') {
+    return value === null || value === -1 ? 'کاربران نامحدود' : `حداکثر ${Number(value).toLocaleString('fa-IR')} کاربر`
+  }
+  if (key === 'maxInvoicesPerMonth') {
+    return value === null || value === -1
+      ? 'فاکتور نامحدود در ماه'
+      : `تا ${Number(value).toLocaleString('fa-IR')} فاکتور در ماه`
+  }
+  if (key === 'moadian') return value === 'included' ? 'اتصال به سامانه مؤدیان' : 'بدون اتصال به مؤدیان'
+  return `${key}: ${String(value)}`
+}
