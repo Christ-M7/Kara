@@ -111,10 +111,15 @@ export function getBearerToken(req: NextRequest): string | undefined {
 export type AuthUser = { id: string; phone: string; name: string | null; systemRole: string; status: string }
 
 export async function getAuthUser(req: NextRequest): Promise<AuthUser | null> {
-  // اولویت: کوکی httpOnly؛ در بسترهای بلاک‌کننده کوکی، فالبک Bearer
-  const payload =
-    verifyJwt(req.cookies.get(ACCESS_COOKIE)?.value, 'access') ??
-    verifyJwt(getBearerToken(req), 'access')
+  // اولویت: کوکی httpOnly؛ در بسترهای بلاک‌کننده کوکی، فالبک Bearer.
+  // هر دو مسیر مستقل حل می‌شوند: کوکی با امضای معتبر اما کاربر ناموجود
+  // (مثلاً پس از ریست دیتابیس) هرگز نباید Bearer زنده‌ی همان درخواست را پوشش دهد.
+  const cookieUser = await userFromPayload(verifyJwt(req.cookies.get(ACCESS_COOKIE)?.value, 'access'))
+  if (cookieUser) return cookieUser
+  return userFromPayload(verifyJwt(getBearerToken(req), 'access'))
+}
+
+async function userFromPayload(payload: ReturnType<typeof verifyJwt>): Promise<AuthUser | null> {
   if (!payload) return null
   const user = await db.user.findUnique({ where: { id: payload.sub } })
   if (!user || user.status === 'DELETED') return null
@@ -165,24 +170,67 @@ export async function requireOrgContext(
 
 // چرخش Refresh Token با تشخیص استفاده مجدد (دلتا: امنیت نشست)
 // توکن refresh از کوکی یا (در بسترهای بلاک‌کننده کوکی) از بدنه درخواست پذیرفته می‌شود
+//
+// پنجره تحمل: دو زمینه مرورگر هم‌زمان (iframe پیش‌نمایش + تب باز‌شده) ممکن است
+// هر دو نسخه‌ی یکسانی از refresh را در اختیار داشته باشند؛ اولی چرخش می‌کند و
+// دومی با نسخه‌ی کهنه می‌رسد. ابطال سخت در این حالت نشست هر دو را می‌کُشت.
+// راه‌حل: تا ۳ نسل اخیر در ۹۰ ثانیه پذیرفته می‌شوند؛ پس از پنجره،
+// استفاده‌مجدد از نسخه‌ی کهنه = حمله واقعی replay = ابطال کل نشست.
+const ROTATION_GRACE_MS = 90 * 1000
+const ROTATION_GRACE_GENS = 3
+
+function parsePrevHashes(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const arr = JSON.parse(raw) as unknown
+    return Array.isArray(arr) ? arr.filter((h): h is string => typeof h === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export async function rotateSession(req: NextRequest, bodyRefreshToken?: string) {
   const token = req.cookies.get(REFRESH_COOKIE)?.value ?? bodyRefreshToken
   const payload = verifyJwt(token, 'refresh')
   if (!payload || !token) return null
   const session = await db.session.findUnique({ where: { id: payload.sid } })
   if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) return null
-  if (session.refreshHash !== sha256Hex(token)) {
-    // استفاده مجدد از refresh قبلی → ابطال کل نشست
-    await db.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } })
-    return null
+
+  const presentedHash = sha256Hex(token)
+  const withinGrace =
+    session.rotatedAt !== null && Date.now() - session.rotatedAt.getTime() < ROTATION_GRACE_MS
+
+  if (session.refreshHash !== presentedHash) {
+    const staleOk =
+      withinGrace && parsePrevHashes(session.prevHashes).includes(presentedHash)
+    if (!staleOk) {
+      // استفاده مجدد از refresh خارج از پنجره تحمل → ابطال کل نشست
+      await db.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } })
+      return null
+    }
+    // نسخه‌ی کهنه در پنجره تحمل: بدون تغییر prevHashes چرخش می‌شود
+    // (نسخه‌ی ارائه‌شده از قبل در فهرست نسل‌های اخیر است)
   }
+
   const user = await db.user.findUnique({ where: { id: payload.sub } })
   if (!user || user.status === 'DELETED') return null
   const newRefresh = signJwt({ sub: user.id, sid: session.id, typ: 'refresh' }, REFRESH_TTL_SEC)
   const newAccess = signJwt({ sub: user.id, sid: session.id, typ: 'access' }, ACCESS_TTL_SEC)
+
+  const prevList = parsePrevHashes(session.prevHashes)
+  const nextPrev = [
+    presentedHash,
+    ...prevList.filter((h) => h !== presentedHash),
+  ].slice(0, ROTATION_GRACE_GENS)
+
   await db.session.update({
     where: { id: session.id },
-    data: { refreshHash: sha256Hex(newRefresh), expiresAt: new Date(Date.now() + REFRESH_TTL_SEC * 1000) },
+    data: {
+      refreshHash: sha256Hex(newRefresh),
+      prevHashes: JSON.stringify(nextPrev),
+      rotatedAt: new Date(),
+      expiresAt: new Date(Date.now() + REFRESH_TTL_SEC * 1000),
+    },
   })
   return { access: newAccess, refresh: newRefresh }
 }

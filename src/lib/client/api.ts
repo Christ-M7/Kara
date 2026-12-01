@@ -1,6 +1,10 @@
 // لایه API کلاینت — دو مکانیزم نشست موازی:
 // ۱) کوکی‌های httpOnly (بستر مرورگر عادی)
-// ۲) فالبک Bearer + sessionStorage (بسترهای بلاک‌کننده کوکی مثل iframe کراس‌سایت پنل پیش‌نمایش)
+// ۲) فالبک Bearer + ذخیره‌سازی لایه‌ای (بسترهای بلاک‌کننده کوکی مثل iframe کراس‌سایت پنل پیش‌نمایش)
+//
+// ریشه باگ «کد درست اما بازگشت به صفحه ورود»: در iframe کراس‌سایت، کوکی‌های شخص‌ثالث
+// بلاک می‌شوند و sessionStorage هم با بازآفرینی iframe از بین می‌رود → توکن‌ها در هر نوسازی صفحه پاک می‌شدند.
+// راه‌حل: localStorage (انبار پارتیشن‌بندی‌شدهٔ پایدار) اولویت دارد؛ sessionStorage و حافظه فالبک هستند.
 // در 401/TOKEN_EXPIRED یک‌بار refresh (single-flight) و تلاش مجدد انجام می‌شود.
 
 export class ApiClientError extends Error {
@@ -20,9 +24,9 @@ const ACCESS_KEY = 'kara_at'
 const REFRESH_KEY = 'kara_rt'
 const memory: { access: string | null; refresh: string | null } = { access: null, refresh: null }
 
-function safeStorage(): Storage | null {
+function probeStorage(kind: 'local' | 'session'): Storage | null {
   try {
-    const s = window.sessionStorage
+    const s = kind === 'local' ? window.localStorage : window.sessionStorage
     s.setItem('__kara_probe', '1')
     s.removeItem('__kara_probe')
     return s
@@ -31,45 +35,63 @@ function safeStorage(): Storage | null {
   }
 }
 
-// ذخیره توکن‌های دریافتی از verify/refresh — هم حافظه، هم sessionStorage برای بازیابی پس از reload
+// انبارهای در دسترس یک‌بار در بارگذاری ماژول تشخیص داده می‌شوند
+const localStore = typeof window === 'undefined' ? null : probeStorage('local')
+const sessionStore = typeof window === 'undefined' ? null : probeStorage('session')
+
+function readStore(key: string): string | null {
+  if (localStore) {
+    const v = localStore.getItem(key)
+    if (v) return v
+  }
+  if (sessionStore) {
+    const v = sessionStore.getItem(key)
+    if (v) return v
+  }
+  return null
+}
+
+function writeStore(key: string, value: string | null) {
+  // نوشتن در همه انبارهای در دسترس — حداکثر پوشش دوام
+  for (const store of [localStore, sessionStore]) {
+    if (!store) continue
+    try {
+      if (value === null) store.removeItem(key)
+      else store.setItem(key, value)
+    } catch {
+      // انبار پر یا بلاک — بی‌اهمیت، لایه بعدی پوشش می‌دهد
+    }
+  }
+}
+
+// ذخیره توکن‌های دریافتی از verify/refresh — حافظه + localStorage + sessionStorage
 export function saveSession(accessToken?: string, refreshToken?: string) {
-  if (accessToken) memory.access = accessToken
-  if (refreshToken) memory.refresh = refreshToken
-  const store = safeStorage()
-  if (store) {
-    if (accessToken) store.setItem(ACCESS_KEY, accessToken)
-    if (refreshToken) store.setItem(REFRESH_KEY, refreshToken)
+  if (accessToken) {
+    memory.access = accessToken
+    writeStore(ACCESS_KEY, accessToken)
+  }
+  if (refreshToken) {
+    memory.refresh = refreshToken
+    writeStore(REFRESH_KEY, refreshToken)
   }
 }
 
 export function clearSession() {
   memory.access = null
   memory.refresh = null
-  try {
-    window.sessionStorage.removeItem(ACCESS_KEY)
-    window.sessionStorage.removeItem(REFRESH_KEY)
-  } catch {
-    // بستر بدون دسترسی ذخیره‌سازی — بی‌اهمیت
-  }
+  writeStore(ACCESS_KEY, null)
+  writeStore(REFRESH_KEY, null)
 }
 
 function getAccess(): string | null {
   if (memory.access) return memory.access
-  try {
-    memory.access = window.sessionStorage.getItem(ACCESS_KEY)
-  } catch {
-    memory.access = null
-  }
+  memory.access = readStore(ACCESS_KEY)
   return memory.access
 }
 
 function getRefresh(): string | null {
   if (memory.refresh) return memory.refresh
-  try {
-    memory.refresh = window.sessionStorage.getItem(REFRESH_KEY)
-  } catch {
-    memory.refresh = null
-  }
+  memory.refresh = readStore(REFRESH_KEY)
   return memory.refresh
 }
 
