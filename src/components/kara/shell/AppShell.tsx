@@ -9,9 +9,11 @@ import { api } from '@/lib/client/api'
 import { formatToman } from '@/lib/money'
 import { ORG_ROLES, SUB_STATUS } from '@/lib/labels'
 import { type Me } from '@/lib/types'
+import { NotificationsBell } from './NotificationsBell'
 import {
   BadgeCheck,
   FileText,
+  Gift,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -26,6 +28,7 @@ import { CustomersView } from '../views/CustomersView'
 import { InvoicesView } from '../views/InvoicesView'
 import { WalletView } from '../views/WalletView'
 import { SubscriptionView } from '../views/SubscriptionView'
+import { AffiliateView } from '../views/AffiliateView'
 import { TeamView } from '../views/TeamView'
 import { TicketsView } from '../views/TicketsView'
 import { SettingsView } from '../views/SettingsView'
@@ -36,6 +39,7 @@ const NAV = [
   { key: 'invoices', label: 'فاکتورها', icon: FileText },
   { key: 'wallet', label: 'کیف پول', icon: Wallet },
   { key: 'subscription', label: 'اشتراک', icon: BadgeCheck },
+  { key: 'affiliate', label: 'همکاری در فروش', icon: Gift },
   { key: 'team', label: 'تیم', icon: UserPlus },
   { key: 'tickets', label: 'تیکت‌ها', icon: LifeBuoy },
   { key: 'settings', label: 'تنظیمات', icon: Settings },
@@ -109,6 +113,7 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
             <Badge variant="outline" className="font-medium">
               {formatToman(org.walletBalance)} تومان
             </Badge>
+            <NotificationsBell />
             <span className="hidden text-xs text-muted-foreground md:inline" dir="ltr">
               {me.user.phone}
             </span>
@@ -136,13 +141,14 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
             {view === 'invoices' ? <InvoicesView me={me} onRefreshMe={onRefreshMe} /> : null}
             {view === 'wallet' ? <WalletView me={me} onRefreshMe={onRefreshMe} /> : null}
             {view === 'subscription' ? <SubscriptionView me={me} onRefreshMe={onRefreshMe} onNavigate={(v) => setView(v as ViewKey)} /> : null}
+            {view === 'affiliate' ? <AffiliateView /> : null}
             {view === 'team' ? <TeamView me={me} /> : null}
             {view === 'tickets' ? <TicketsView scope="org" /> : null}
             {view === 'settings' ? <SettingsView me={me} onRefreshMe={onRefreshMe} onLogout={onLogout} /> : null}
           </div>
 
           <footer className="mt-auto border-t bg-background px-4 py-3 text-center text-xs text-muted-foreground pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            کارا — اسکلت MVP پلتفرم B2B SaaS (نسخه ۲.۰) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
+            کارا — پلتفرم اداره مجازی کسب‌وکار (نسخه ۲.۱) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
           </footer>
         </main>
       </div>

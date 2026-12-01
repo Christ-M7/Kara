@@ -9,6 +9,7 @@ import { SYSTEM_ROLES } from '@/lib/labels'
 import {
   Building2,
   FileClock,
+  Gift,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -17,10 +18,12 @@ import {
   Shield,
   SlidersHorizontal,
 } from 'lucide-react'
+import { NotificationsBell } from './NotificationsBell'
 import { AdminDashboardView } from '../admin/AdminDashboardView'
 import { AdminOrgsView } from '../admin/AdminOrgsView'
 import { AdminUsersView } from '../admin/AdminUsersView'
 import { AdminPaymentsView } from '../admin/AdminPaymentsView'
+import { AdminAffiliateView } from '../admin/AdminAffiliateView'
 import { AuditLogView } from '../admin/AuditLogView'
 import { AdminConfigView } from '../admin/AdminConfigView'
 import { TicketsView } from '../views/TicketsView'
@@ -31,12 +34,13 @@ const ADMIN_NAV = [
   { key: 'orgs', label: 'سازمان‌ها', icon: Building2, roles: ['SUPERADMIN', 'FINANCE', 'SUPPORT', 'AUDITOR'] },
   { key: 'users', label: 'کاربران', icon: Shield, roles: ['SUPERADMIN'] },
   { key: 'payments', label: 'تراکنش‌ها', icon: ReceiptText, roles: ['SUPERADMIN', 'FINANCE'] },
+  { key: 'affiliate', label: 'همکاری در فروش', icon: Gift, roles: ['SUPERADMIN', 'FINANCE'] },
   { key: 'tickets', label: 'تیکت‌ها', icon: ListChecks, roles: ['SUPERADMIN', 'SUPPORT'] },
   { key: 'audit', label: 'لاگ ممیز', icon: FileClock, roles: ['SUPERADMIN', 'FINANCE', 'SUPPORT', 'CONTENT', 'AUDITOR'] },
   { key: 'config', label: 'پیکربندی', icon: SlidersHorizontal, roles: ['SUPERADMIN'] },
 ] as const
 
-type AdminViewKey = 'dashboard' | 'orgs' | 'users' | 'payments' | 'tickets' | 'audit' | 'config'
+type AdminViewKey = 'dashboard' | 'orgs' | 'users' | 'payments' | 'affiliate' | 'tickets' | 'audit' | 'config'
 
 // پوسته پنل ادمین — ناوبری بر اساس نقش سیستمی
 export function AdminShell({ me, onLogout }: { me: Me; onLogout: () => Promise<void> }) {
@@ -98,6 +102,7 @@ export function AdminShell({ me, onLogout }: { me: Me; onLogout: () => Promise<v
           <span className="hidden text-xs text-muted-foreground md:inline" dir="ltr">
             {me.user.phone}
           </span>
+          <NotificationsBell />
           <Button variant="ghost" size="icon" className="ms-auto" onClick={onLogout} aria-label="خروج از حساب">
             <LogOut className="h-4 w-4" />
           </Button>
@@ -115,6 +120,7 @@ export function AdminShell({ me, onLogout }: { me: Me; onLogout: () => Promise<v
             {effectiveView === 'orgs' ? <AdminOrgsView systemRole={role} /> : null}
             {effectiveView === 'users' ? <AdminUsersView /> : null}
             {effectiveView === 'payments' ? <AdminPaymentsView /> : null}
+            {effectiveView === 'affiliate' ? <AdminAffiliateView /> : null}
             {effectiveView === 'tickets' ? <TicketsView scope="admin" /> : null}
             {effectiveView === 'audit' ? <AuditLogView /> : null}
             {effectiveView === 'config' ? <AdminConfigView /> : null}

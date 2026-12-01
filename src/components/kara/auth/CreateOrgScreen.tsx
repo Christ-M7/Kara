@@ -7,11 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, ApiClientError } from '@/lib/client/api'
-import { Building2 } from 'lucide-react'
+import { Building2, Gift } from 'lucide-react'
 
 // گام ساخت سازمان برای کاربر تازه‌وارد — پلن رایگان خودکار فعال می‌شود
+// فیلد اختیاری کد معرف: پس از تایید موتور ضدتقلب، ارجاع ثبت می‌شود
 export function CreateOrgScreen({ onDone }: { onDone: () => Promise<void> }) {
   const [name, setName] = useState('')
+  const [refCode, setRefCode] = useState('')
   const [loading, setLoading] = useState(false)
   const loadingRef = useRef(false)
 
@@ -20,8 +22,16 @@ export function CreateOrgScreen({ onDone }: { onDone: () => Promise<void> }) {
     loadingRef.current = true
     setLoading(true)
     try {
-      await api.post('/api/auth/org', { name })
-      toast.success('سازمان شما با پلن رایگان ایجاد شد')
+      const result = await api.post<{ orgId: string; referral: { attributed: boolean; reason?: string } | null }>(
+        '/api/auth/org',
+        { name, ref: refCode.trim() || undefined },
+      )
+      if (result.referral && !result.referral.attributed) {
+        // ثبت‌نام موفق اما ارجاع ردشده — فقط اطلاع‌رسانی می‌شود
+        toast.message('سازمان ساخته شد', { description: result.referral.reason })
+      } else {
+        toast.success('سازمان شما با پلن رایگان ایجاد شد')
+      }
       await onDone()
     } catch (error) {
       toast.error(error instanceof ApiClientError ? error.message : 'خطای ارتباط با سرور')
@@ -52,12 +62,31 @@ export function CreateOrgScreen({ onDone }: { onDone: () => Promise<void> }) {
                 placeholder="مثلاً فروشگاه نمونه پارس"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="refCode" className="flex items-center gap-1.5">
+                <Gift className="h-3.5 w-3.5" />
+                کد معرف (اختیاری)
+              </Label>
+              <Input
+                id="refCode"
+                dir="ltr"
+                placeholder="ABCD2345"
+                className="font-mono uppercase tracking-widest"
+                value={refCode}
+                onChange={(e) => setRefCode(e.target.value.toUpperCase())}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && name.trim().length >= 2 && !loadingRef.current) createOrg()
                 }}
               />
+              <p className="text-xs text-muted-foreground">اگر کد معرف دارید وارد کنید؛ پورسانت معرف فقط از اولین شارژ اشتراک پولی شما محاسبه می‌شود.</p>
             </div>
-            <Button className="w-full" onClick={createOrg} disabled={loading || name.trim().length < 2}>
+            <Button
+              className="w-full"
+              onClick={createOrg}
+              disabled={loading || name.trim().length < 2}
+            >
               {loading ? 'در حال ایجاد...' : 'ایجاد سازمان و ورود به داشبورد'}
             </Button>
           </CardContent>
