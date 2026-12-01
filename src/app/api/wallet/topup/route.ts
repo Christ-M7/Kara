@@ -1,15 +1,18 @@
 import { randomBytes } from 'crypto'
 import { type NextRequest } from 'next/server'
 import { db } from '@/lib/db'
-import { ApiError, handle, jsonOk, readJson } from '@/lib/api'
+import { ApiError, handle, jsonErr, jsonOk, readJson } from '@/lib/api'
 import { requireOrgContext } from '@/lib/auth'
 import { WALLET_TOPUP_CAP } from '@/lib/config'
+import { initiateWithFailover } from '@/lib/adapters/gateway'
 import { parseAmount } from '@/lib/money'
 import { logAudit } from '@/lib/audit'
 
 const TOPUP_ROLES = ['OWNER', 'ADMIN', 'ACCOUNTANT']
 
-// شارژ کیف پول از درگاه (شبیه‌ساز در این اسکلت) — enforcement سقف ۵ میلیون تومان
+// شارژ کیف پول از درگاه با زنجیره failover (دلتا ۲.۱)
+// ترتیب درگاه‌ها از PAYMENT_GATEWAYS؛ اولین درگاه موفق نهایی می‌شود؛
+// تمام تلاش‌ها در meta تراکنش ثبت می‌شود (قابل ممیزی)
 export async function POST(req: NextRequest) {
   return handle(async () => {
     const { org, user } = await requireOrgContext(req, ...TOPUP_ROLES)
@@ -25,15 +28,42 @@ export async function POST(req: NextRequest) {
     }
 
     const gatewayRef = `PG-${randomBytes(4).toString('hex').toUpperCase()}`
+
+    // زنجیره failover: به‌پرداخت → زرین‌پال → آیدی‌پی (اولین موفق)
+    const gateway = await initiateWithFailover(amount, gatewayRef)
+    if (!gateway.ok || !gateway.gateway) {
+      // همه درگاه‌ها شکست خوردند — تراکنش با وضعیت FAILED ثبت می‌شود تا ممیزی کامل باشد
+      await db.txn.create({
+        data: {
+          orgId: org.id,
+          kind: 'TOPUP_GATEWAY',
+          status: 'FAILED',
+          method: 'GATEWAY_CHAIN',
+          gatewayRef,
+          amount: BigInt(amount),
+          meta: JSON.stringify({ amount, startedBy: user.phone, attempts: gateway.attempts }),
+        },
+      })
+      await logAudit({
+        actorId: user.id,
+        orgId: org.id,
+        action: 'wallet.topup_failed',
+        entity: 'txn',
+        entityId: gatewayRef,
+        after: { attempts: gateway.attempts },
+      })
+      return jsonErr('تمام درگاه‌های پرداخت پاسخ ندادند؛ بعداً تلاش کنید یا حواله بانکی ثبت کنید', 502, 'GATEWAY_DOWN')
+    }
+
     const txn = await db.txn.create({
       data: {
         orgId: org.id,
         kind: 'TOPUP_GATEWAY',
         status: 'PENDING',
-        method: 'MOCK_GATEWAY',
+        method: gateway.gateway,
         gatewayRef,
         amount: BigInt(amount),
-        meta: JSON.stringify({ amount, startedBy: user.phone }),
+        meta: JSON.stringify({ amount, startedBy: user.phone, attempts: gateway.attempts }),
       },
     })
 
@@ -43,9 +73,9 @@ export async function POST(req: NextRequest) {
       action: 'wallet.topup_request',
       entity: 'txn',
       entityId: txn.id,
-      after: { amount, gatewayRef },
+      after: { amount, gatewayRef, gateway: gateway.gateway, attempts: gateway.attempts },
     })
 
-    return jsonOk({ ref: gatewayRef, amount })
+    return jsonOk({ ref: gatewayRef, amount, gateway: gateway.gateway, gatewayLabel: gateway.gatewayLabel })
   })
 }

@@ -5,6 +5,8 @@ import { requireOrgContext } from '@/lib/auth'
 import { creditWallet } from '@/lib/wallet'
 import { withLock } from '@/lib/lock'
 import { logAudit, logEvent } from '@/lib/audit'
+import { notifyOrgMembers } from '@/lib/notify'
+import { GATEWAY_LABELS } from '@/lib/adapters/gateway'
 
 const TOPUP_ROLES = ['OWNER', 'ADMIN', 'ACCOUNTANT']
 
@@ -17,7 +19,7 @@ export async function POST(req: NextRequest) {
 
     // کل عملیات «یافتن + نهایی‌کردن + اعتبارگذاری» داخل قفل سازمان انجام می‌شود تا
     // دو درخواست هم‌زمان با یک ref هرگز دوبار شارژ ایجاد نکنند (بدون TOCTOU).
-    const { amount, balance } = await withLock(`wallet:${org.id}`, async () => {
+    const { amount, balance, method } = await withLock(`wallet:${org.id}`, async () => {
       const pending = await db.txn.findFirst({
         where: { orgId: org.id, gatewayRef: ref, kind: 'TOPUP_GATEWAY', status: 'PENDING' },
       })
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest) {
         { maxWait: 20_000, timeout: 20_000 },
       )
       const wallet = await db.wallet.findUnique({ where: { orgId: org.id } })
-      return { amount, balance: Number(wallet?.balance ?? 0) }
+      return { amount, balance: Number(wallet?.balance ?? 0), method: pending.method }
     })
 
     await logAudit({
@@ -45,6 +47,13 @@ export async function POST(req: NextRequest) {
       after: { status: 'SUCCESS', amount, balance },
     })
     await logEvent('wallet_topup', org.id, user.id, { amount, ref })
+
+    await notifyOrgMembers(
+      org.id,
+      'TOPUP_SUCCESS',
+      'شارژ کیف پول موفق بود',
+      `مبلغ ${amount.toLocaleString('fa-IR')} تومان از ${GATEWAY_LABELS[method ?? ''] ?? 'درگاه'} به کیف پول سازمان اضافه شد.`,
+    )
 
     return jsonOk({ ok: true, balance })
   })

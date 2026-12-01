@@ -2,6 +2,7 @@ import { type NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ApiError, handle, jsonOk, readJson } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
+import { notifyOrgMembers, notifyUser } from '@/lib/notify'
 
 async function loadTicketWithGuard(req: NextRequest, id: string) {
   const user = await requireUser(req)
@@ -53,6 +54,24 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       where: { id: ticket.id },
       data: { status: isAdminSide ? 'ANSWERED' : 'OPEN' },
     })
+
+    // اعلان پاسخ تیکت به طرف مقابل
+    if (isAdminSide) {
+      await notifyUser(
+        ticket.userId,
+        'TICKET_REPLY',
+        `پاسخ پشتیبانی به «${ticket.subject}»`,
+        text.slice(0, 120),
+      )
+    } else if (ticket.orgId) {
+      await notifyOrgMembers(
+        ticket.orgId,
+        'TICKET_REPLY',
+        `پیام جدید در تیکت «${ticket.subject}»`,
+        text.slice(0, 120),
+      )
+    }
+
     return jsonOk({ message })
   })
 }

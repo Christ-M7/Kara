@@ -4,14 +4,17 @@ import { ApiError, handle, jsonOk, readJson } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
 import { ensureWallet } from '@/lib/wallet'
 import { addDays } from '@/lib/subscription'
+import { attributeReferral } from '@/lib/affiliate'
+import { notifyUser } from '@/lib/notify'
 import { PERIOD_DAYS } from '@/lib/config'
 import { logAudit, logEvent } from '@/lib/audit'
 
 // ایجاد سازمان در جریان ثبت‌نام — کاربر تازه‌وارد
+// پارامتر اختیاری ref: کد معرف برای ماژول همکاری در فروش (با موتور ضدتقلب)
 export async function POST(req: NextRequest) {
   return handle(async () => {
     const user = await requireUser(req)
-    const { name } = await readJson<{ name?: string }>(req)
+    const { name, ref } = await readJson<{ name?: string; ref?: string }>(req)
     const trimmed = name?.trim() ?? ''
     if (trimmed.length < 2 || trimmed.length > 60) {
       throw new ApiError('نام سازمان باید بین ۲ تا ۶۰ نویسه باشد', 400, 'BAD_NAME')
@@ -58,6 +61,27 @@ export async function POST(req: NextRequest) {
     })
     await logEvent('org_created', org.id, user.id, { name: trimmed })
 
-    return jsonOk({ orgId: org.id })
+    // انتساب ارجاع معرف — خطای ارجاع هرگز جلوی ثبت‌نام را نمی‌گیرد (فقط ثبت می‌شود)
+    let referralResult: { attributed: boolean; reason?: string } | null = null
+    if (ref && ref.trim()) {
+      referralResult = await attributeReferral({
+        refCode: ref,
+        newUserId: user.id,
+        newUserName: user.name ?? user.phone,
+        orgId: org.id,
+      })
+      if (!referralResult.attributed) {
+        await logEvent('affiliate_referral_rejected', org.id, user.id, { reason: referralResult.reason })
+      }
+    }
+
+    await notifyUser(
+      user.id,
+      'WELCOME',
+      'به کارا خوش آمدید',
+      `سازمان «${trimmed}» با پلن رایگان فعال شد. برای صدور فاکتور و اتصال به مؤدیان، پلن خود را ارتقا دهید.`,
+    )
+
+    return jsonOk({ orgId: org.id, referral: referralResult })
   })
 }
