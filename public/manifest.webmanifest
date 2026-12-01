@@ -1,0 +1,19 @@
+{
+  "name": "کارا — اداره مجازی کسب‌وکار",
+  "short_name": "کارا",
+  "description": "پلتفرم B2B SaaS اداره مجازی کسب‌وکارهای کوچک ایران: CRM، فاکتور مؤدیان، کیف پول سازمانی",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
