@@ -3,6 +3,8 @@ import { ApiError } from './api'
 import { debitWallet } from './wallet'
 import { withLock } from './lock'
 import { logAudit, logEvent } from './audit'
+import { recordCommissionIfEligible } from './affiliate'
+import { notifyOrgMembers } from './notify'
 import { GRACE_DAYS, PERIOD_DAYS } from './config'
 
 export type EffectiveStatus = 'ACTIVE' | 'GRACE' | 'SUSPENDED'
@@ -78,6 +80,24 @@ export async function activatePlan(
     throw error
   }
 
+  // قلاب کمیسیون معرف: فقط اولین شارژ پولی سازمان منتسب‌شده پورسانت می‌گیرد
+  if (price > 0) {
+    try {
+      const lastTxn = await db.txn.findFirst({
+        where: { orgId, kind: 'CHARGE_SUBSCRIPTION', status: 'SUCCESS' },
+        orderBy: { createdAt: 'desc' },
+      })
+      if (lastTxn) {
+        await recordCommissionIfEligible({ orgId, txnId: lastTxn.id, paidAmount: price })
+      }
+    } catch (error) {
+      // خطای ماژول معرف هرگز نباید فعال‌سازی اشتراک را متوقف کند
+      console.error('[affiliate] ثبت کمیسیون ناموفق بود', error)
+    }
+  }
+
+  await notifyOrgMembers(orgId, 'SUB_RENEWED', 'اشتراک فعال شد', `پلن «${version.plan.name}» برای یک دوره ۳۰ روزه فعال شد.`)
+
   await logAudit({
     actorId,
     orgId,
@@ -115,6 +135,12 @@ export async function runDunning(actorId: string | null) {
       where: { id: sub.id },
       data: { status: 'GRACE', graceEnd },
     })
+    await notifyOrgMembers(
+      sub.orgId,
+      'SUB_GRACE',
+      'مهلت ۷ روزه تمدید فعال شد',
+      `پرداخت خودکار پلن «${sub.planVersion.plan.name}» ناموفق بود؛ تا ${graceEnd.toLocaleDateString('fa-IR')} برای شارژ کیف پول و تمدید فرصت دارید.`,
+    )
     await logEvent('subscription_grace', sub.orgId, null, { planCode: sub.planVersion.plan.code })
     await logAudit({
       orgId: sub.orgId,
@@ -131,6 +157,12 @@ export async function runDunning(actorId: string | null) {
   })
   for (const sub of graceSubs) {
     await db.subscription.update({ where: { id: sub.id }, data: { status: 'SUSPENDED' } })
+    await notifyOrgMembers(
+      sub.orgId,
+      'SUB_SUSPENDED',
+      'اشتراک سازمان تعلیق شد',
+      'دوره مهلت بدون تمدید به پایان رسید؛ دسترسی به ماژول‌ها محدود شد. برای فعال‌سازی مجدد، کیف پول را شارژ کنید.',
+    )
     await logEvent('subscription_suspended', sub.orgId, null, {})
     await logAudit({ orgId: sub.orgId, action: 'dunning.suspend', entity: 'subscription', entityId: sub.id })
     result.suspended += 1

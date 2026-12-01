@@ -28,6 +28,8 @@ model User {
   auditLogs   AuditLog[]  @relation("actorLogs")
   tickets     Ticket[]
   ticketMessages TicketMessage[]
+  affiliate   AffiliateProfile?
+  referredBy  Referral[]     @relation("referralTarget")
 
   @@index([systemRole])
 }
@@ -48,6 +50,7 @@ model Organization {
   tickets       Ticket[]
   txns          Txn[]
   auditLogs     AuditLog[] @relation("orgLogs")
+  referrals     Referral[]
 }
 
 model OrgMember {
@@ -275,13 +278,17 @@ model TicketMessage {
 }
 
 model Session {
-  id          String    @id @default(cuid())
-  userId      String
-  refreshHash String
-  userAgent   String?
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  createdAt   DateTime  @default(now())
+  id             String    @id @default(cuid())
+  userId         String
+  refreshHash    String
+  // پنجره تحمل چرخش: تا ۳ نسل اخیر توکن refresh تا ۹۰ ثانیه پذیرفته می‌شوند
+  // (مسابقه دو زمینه مرورگر هم‌زمان؛ پس از پنجره، استفاده‌مجدد واقعی = ابطال)
+  prevHashes     String?
+  rotatedAt      DateTime?
+  userAgent      String?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id])
 
@@ -329,4 +336,75 @@ model Event {
   createdAt DateTime @default(now())
 
   @@index([type])
+}
+
+// ============================================================
+// ماژول همکاری در فروش (Affiliate) — دلتا ۲.۱ با موتور ضدتقلب
+// هر کاربر فقط یک کد؛ ارجاع با ورود کد هنگام ثبت‌نام سازمان؛
+// پورسانت فقط روی اولین شارژ موفق اشتراک پولی سازمان منتسب‌شده.
+// ============================================================
+
+model AffiliateProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  code      String   @unique // کد عمومی معرف — حروف بزرگ و اعداد
+  status    String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  createdAt DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id])
+  referrals Referral[]
+
+  @@index([status])
+}
+
+model Referral {
+  id             String   @id @default(cuid())
+  affiliateId    String
+  referredUserId String   @unique // هر کاربر تازه‌وارد فقط یک‌بار منتسب می‌شود
+  referredOrgId  String?
+  status         String   @default("ATTRIBUTED") // ATTRIBUTED | REWARDED | REJECTED
+  fraudNote      String?  // یادداشت موتور ضدتقلب یا ادمین
+  createdAt      DateTime @default(now())
+
+  affiliate    AffiliateProfile @relation(fields: [affiliateId], references: [id])
+  referredUser User             @relation("referralTarget", fields: [referredUserId], references: [id])
+  referredOrg  Organization?    @relation(fields: [referredOrgId], references: [id])
+  commissions  Commission[]
+
+  @@index([affiliateId])
+  @@index([status])
+}
+
+model Commission {
+  id          String    @id @default(cuid())
+  referralId  String
+  txnId       String?   // تراکنش منبع (CHARGE_SUBSCRIPTION)
+  amount      BigInt    // تومان
+  rate        Int       // درصد پورسانت هنگام ثبت
+  status      String    @default("PENDING_REVIEW") // PENDING_REVIEW | APPROVED | PAID | REJECTED
+  decisionNote String?
+  decidedById String?
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+
+  referral Referral @relation(fields: [referralId], references: [id])
+
+  @@index([status])
+  @@index([referralId])
+}
+
+// اعلان‌های درون‌برنامه‌ای — userId خالی یعنی برای همه اعضای سازمان
+model Notification {
+  id        String    @id @default(cuid())
+  orgId     String?
+  userId    String?
+  kind      String // TOPUP_SUCCESS | SUB_GRACE | SUB_SUSPENDED | TICKET_REPLY | COMMISSION_APPROVED | WELCOME
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([orgId, readAt])
+  @@index([userId, readAt])
+  @@index([createdAt])
 }
