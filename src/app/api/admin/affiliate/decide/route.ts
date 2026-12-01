@@ -8,7 +8,7 @@ import { notifyUser } from '@/lib/notify'
 
 // تصمیم ادمین روی کمیسیون معرف
 // POST /api/admin/affiliate/decide  { commissionId, decision: 'APPROVED'|'REJECTED'|'PAID', note? }
-// اکشن‌ها داخل قفل commissionId سریال می‌شوند (بدون TOCTOU)
+// اکشن‌ها داخل قفل commissionId سریال می‌شوند (بدون TOCTOU روی گذار وضعیت)
 // PAID نهایی است و پس از آن تغییر وضعیت مجاز نیست (سیاست مالی append-only)
 export async function POST(req: NextRequest) {
   return handle(async () => {
