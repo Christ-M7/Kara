@@ -16,3 +16,6 @@ export const GRACE_DAYS = 7
 
 export const OTP_TTL_SEC = 120
 export const OTP_MAX_ATTEMPTS = 5
+
+// ماژول همکاری در فروش — نرخ پورسانت (درصد از اولین شارژ اشتراک پولی)
+export const AFFILIATE_COMMISSION_PCT = 20
