@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Dialog,
   DialogContent,
@@ -20,11 +21,18 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { api, ApiClientError } from '@/lib/client/api'
 import { type Customer } from '@/lib/types'
 import { formatDateFa } from '@/lib/money'
-import { Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
-import { EmptyState, Loading, PageHeader, SubmitButton } from '../bits'
+import { Pencil, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { EmptyState, GradientIcon, Loading, PageHeader, SubmitButton } from '../bits'
 
 // CRM پایه — جستجو، ثبت، ویرایش، حذف نرم
-export function CustomersView() {
+// دلتا ۳.۰-۱: پشتیبانی باز شدن مستقیم رکورد از جستجوی سراسری پالت فرمان
+export function CustomersView({
+  focusCustomerId = null,
+  onFocusConsumed,
+}: {
+  focusCustomerId?: string | null
+  onFocusConsumed?: () => void
+}) {
   const [customers, setCustomers] = useState<Customer[] | null>(null)
   const [q, setQ] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -73,6 +81,28 @@ export function CustomersView() {
     setDialogOpen(true)
   }
 
+  // مصرف فوکوس جستجوی سراسری — باز شدن مستقیم پنل ویرایش مشتری هدف
+  // (مسیر [id] برای GET وجود ندارد؛ مشتری از فهرست کامل پیدا می‌شود)
+  useEffect(() => {
+    if (!focusCustomerId) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const data = await api.get<{ customers: Customer[] }>('/api/crm/customers')
+        const target = data.customers.find((c) => c.id === focusCustomerId)
+        if (!cancelled && target) openEdit(target)
+      } catch {
+        /* رکورد شاید حذف شده باشد — بی‌صدا می‌گذریم */
+      } finally {
+        if (!cancelled) onFocusConsumed?.()
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+     
+  }, [focusCustomerId])
+
   const save = async () => {
     setSaving(true)
     try {
@@ -106,18 +136,22 @@ export function CustomersView() {
 
   return (
     <div>
+      {/* صحنه آرورا — هاله پس‌زمینه مختص این نما */}
+      <div className="aurora" aria-hidden />
+
       <PageHeader title="مشتریان" description="پایه CRM — جستجو، ثبت و مدیریت مشتریان سازمان">
         <div className="relative">
           <Search className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="جستجوی نام یا شماره..."
-            className="w-56 pe-9"
+            className="w-56 pe-9 glass"
+            aria-label="جستجوی مشتری"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <Button onClick={openNew}>
-          <Plus className="me-2 h-4 w-4" />
+          <UserPlus className="me-2 h-4 w-4" />
           مشتری جدید
         </Button>
       </PageHeader>
@@ -131,49 +165,72 @@ export function CustomersView() {
           description="اولین مشتری را ثبت کنید تا بتوانید برای او فاکتور صادر کنید. این گام اولِ چک‌لیست فعال‌سازی است."
           action={
             <Button onClick={openNew}>
-              <Plus className="me-2 h-4 w-4" />
-              ثبت مشتری
+              <UserPlus className="me-2 h-4 w-4" />
+              ثبت اولین مشتری
             </Button>
           }
         />
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <div className="max-h-96 overflow-y-auto scroll-slim">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>نام</TableHead>
-                    <TableHead>شماره</TableHead>
-                    <TableHead className="hidden md:table-cell">ایمیل</TableHead>
-                    <TableHead className="hidden md:table-cell">تاریخ ثبت</TableHead>
-                    <TableHead className="text-start">عملیات</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {customers.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell className="font-medium">{c.name}</TableCell>
-                      <TableCell dir="ltr">{c.phone ?? '—'}</TableCell>
-                      <TableCell className="hidden md:table-cell" dir="ltr">{c.email ?? '—'}</TableCell>
-                      <TableCell className="hidden md:table-cell">{formatDateFa(c.createdAt)}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(c)} aria-label={`ویرایش ${c.name}`}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => setDeleting(c)} aria-label={`حذف ${c.name}`}>
-                            <Trash2 className="h-4 w-4 text-red-600" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+        <>
+          {/* کارت شمارنده بالای لیست */}
+          <div className="mb-4 flex items-center gap-3 rounded-xl border bg-card p-4 animate-fade-up">
+            <GradientIcon icon={Users} tone="amber" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold">{customers.length.toLocaleString('fa-IR')} مشتری فعال</p>
+              <p className="text-xs text-muted-foreground">
+                {q ? 'نتیجه جستجوی فعلی — برای مشاهده همه، عبارت جستجو را پاک کنید' : 'مجموع مشتریان ثبت‌شده سازمان'}
+              </p>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+
+          <Card className="animate-fade-up">
+            <CardContent className="p-0">
+              <div className="max-h-96 overflow-y-auto scroll-slim">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="text-start text-muted-foreground text-xs">نام</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">شماره</TableHead>
+                      <TableHead className="hidden text-start text-muted-foreground text-xs md:table-cell">ایمیل</TableHead>
+                      <TableHead className="hidden text-start text-muted-foreground text-xs md:table-cell">تاریخ ثبت</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">عملیات</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customers.map((c) => (
+                      <TableRow key={c.id} className="hover:bg-muted/40">
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            {/* آواتار حرف اول نام — با گرادیان برند */}
+                            <Avatar className="h-8 w-8">
+                              <AvatarFallback className="gradient-brand text-xs font-bold text-white">
+                                {c.name.trim().charAt(0) || '؟'}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium">{c.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell dir="ltr">{c.phone ?? '—'}</TableCell>
+                        <TableCell className="hidden md:table-cell" dir="ltr">{c.email ?? '—'}</TableCell>
+                        <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{formatDateFa(c.createdAt)}</TableCell>
+                        <TableCell>
+                          <div className="flex gap-1">
+                            <Button variant="ghost" size="icon" onClick={() => openEdit(c)} aria-label={`ویرایش ${c.name}`}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => setDeleting(c)} aria-label={`حذف ${c.name}`}>
+                              <Trash2 className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -201,7 +258,7 @@ export function CustomersView() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>
               انصراف
             </Button>
             <SubmitButton onClick={save} loading={saving} disabled={!form.name.trim()}>
@@ -221,7 +278,7 @@ export function CustomersView() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>انصراف</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={remove}>
+            <AlertDialogAction className="gradient-rose text-white hover:brightness-110" onClick={remove}>
               حذف مشتری
             </AlertDialogAction>
           </AlertDialogFooter>
