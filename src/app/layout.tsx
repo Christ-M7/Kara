@@ -2,13 +2,16 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource/vazirmatn/400.css";
 import "@fontsource/vazirmatn/500.css";
 import "@fontsource/vazirmatn/700.css";
+import "@fontsource/vazirmatn/800.css";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { ThemeProvider } from "@/components/kara/shell/ThemeProvider";
+import { PwaRegister } from "@/components/kara/shell/PwaRegister";
 
 export const metadata: Metadata = {
   title: "کارا — پلتفرم اداره مجازی کسب‌وکار",
   description:
-    "اداره مجازی کسب‌وکار کوچک: CRM، فاکتور با اتصال مؤدیان، کیف پول سازمانی، همکاری در فروش و پنل ادمین RBAC — نسخه ۲.۱",
+    "اداره مجازی کسب‌وکار کوچک با دستیار هوشمند: CRM، فاکتور با اتصال مؤدیان، کیف پول سازمانی، تحلیل هوشمند و پنل ادمین RBAC — نسخه ۳.۰",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -24,7 +27,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#18181b",
+  themeColor: "#8b5cf6",
 };
 
 export default function RootLayout({
@@ -35,7 +38,8 @@ export default function RootLayout({
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
       <body className="antialiased bg-background text-foreground">
-        {children}
+        <ThemeProvider>{children}</ThemeProvider>
+        <PwaRegister />
         <Toaster position="bottom-center" richColors />
       </body>
     </html>
