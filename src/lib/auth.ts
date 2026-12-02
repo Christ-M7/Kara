@@ -123,6 +123,15 @@ async function userFromPayload(payload: ReturnType<typeof verifyJwt>): Promise<A
   if (!payload) return null
   const user = await db.user.findUnique({ where: { id: payload.sub } })
   if (!user || user.status === 'DELETED') return null
+  // ابطال فوری نشست: توکن دسترسی زنده پس از خروج/ابطال نباید معتبر بماند.
+  // JWT حاوی sid است؛ با یک lookup کلید اصلی، وضعیت نشست بررسی می‌شود.
+  if (payload.sid) {
+    const session = await db.session.findUnique({
+      where: { id: payload.sid },
+      select: { revokedAt: true, expiresAt: true },
+    })
+    if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) return null
+  }
   return { id: user.id, phone: user.phone, name: user.name, systemRole: user.systemRole, status: user.status }
 }
 

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>کارا — بدون اتصال به اینترنت</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #faf5ff;
+        font-family: Vazirmatn, Tahoma, sans-serif;
+        color: #1e1b2e;
+        padding: 24px;
+      }
+      .card {
+        max-width: 420px;
+        width: 100%;
+        background: #fff;
+        border: 1px solid #e9d5ff;
+        border-radius: 20px;
+        padding: 32px 28px;
+        text-align: center;
+        box-shadow: 0 20px 50px -20px rgba(168, 85, 247, 0.25);
+      }
+      .logo {
+        width: 56px; height: 56px;
+        margin: 0 auto 16px;
+        display: flex; align-items: center; justify-content: center;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #8b5cf6, #d946ef);
+        color: #fff; font-size: 26px; font-weight: 800;
+      }
+      h1 { font-size: 20px; margin-bottom: 8px; }
+      p { font-size: 14px; color: #6b7280; line-height: 2; margin-bottom: 20px; }
+      button {
+        padding: 12px 32px;
+        border: 0; border-radius: 12px;
+        background: linear-gradient(135deg, #8b5cf6, #d946ef);
+        color: #fff; font-size: 15px; font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      button:hover { filter: brightness(1.08); }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="logo">ک</div>
+      <h1>اتصال اینترنت قطع است</h1>
+      <p>
+        کارا در حالت آفلاین قابل استفاده نیست. پس از بازگشت اتصال، دکمه زیر را بزنید
+        تا آخرین وضعیت سازمان شما بارگذاری شود.
+      </p>
+      <button onclick="location.reload()">تلاش مجدد</button>
+    </main>
+  </body>
+</html>
