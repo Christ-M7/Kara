@@ -185,3 +185,27 @@ export type DashboardData = {
   walletBalance: number
   hasTopupEver: boolean
 }
+
+// ─── داشبورد هوشمند: نمودارها + دستیار AI ───
+
+// یک نقطه از سری روند درآمد ۶ ماه اخیر (مبالغ به تومان)
+export type RevenuePoint = { month: string; issued: number; paid: number }
+
+// شمارش فاکتورها بر اساس وضعیت
+export type StatusCount = { status: string; count: number }
+
+// مشتری با بیشترین جمع فاکتور
+export type TopCustomer = { name: string; total: number }
+
+// الحاق داده نمودارها به پاسخ داشبورد (ترکیب با DashboardData در کلاینت)
+export type DashboardCharts = {
+  revenueSeries: RevenuePoint[]
+  statusCounts: StatusCount[]
+  topCustomers: TopCustomer[]
+}
+
+// یک بینش دستیار هوشمند — tone: positive=موفقیت، warning=هشدار، info=اطلاع
+export type Insight = { title: string; body: string; tone: 'positive' | 'warning' | 'info' }
+
+// پاسخ سرویس بینش‌ها — source نشان می‌دهد خروجی از AI است یا قواعد آفلاین
+export type InsightsResponse = { insights: Insight[]; source: 'ai' | 'heuristic' }
