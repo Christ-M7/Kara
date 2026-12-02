@@ -27,23 +27,25 @@ export function generateAffiliateCode(): string {
 }
 
 // ساخت پروفایل معرف — idempotent
-export async function ensureAffiliateProfile(userId: string): Promise<{ profileId: string; code: string }> {
+export async function ensureAffiliateProfile(
+  userId: string,
+): Promise<{ profileId: string; code: string; status: string }> {
   const existing = await db.affiliateProfile.findUnique({ where: { userId } })
-  if (existing) return { profileId: existing.id, code: existing.code }
+  if (existing) return { profileId: existing.id, code: existing.code, status: existing.status }
   // تولید کد یکتا با تلاش مجدد در برابر تصادم
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const created = await db.affiliateProfile.create({
         data: { userId, code: generateAffiliateCode() },
       })
-      return { profileId: created.id, code: created.code }
+      return { profileId: created.id, code: created.code, status: created.status }
     } catch {
       // تصادم کد یکتا یا رقابت unique userId — تلاش مجدد
     }
   }
   const fallback = await db.affiliateProfile.findUnique({ where: { userId } })
   if (!fallback) throw new ApiError('ایجاد کد معرف ناموفق بود', 500)
-  return { profileId: fallback.id, code: fallback.code }
+  return { profileId: fallback.id, code: fallback.code, status: fallback.status }
 }
 
 // انتساب ارجاع هنگام ساخت سازمان — با اعتبارسنجی ضدتقلب
