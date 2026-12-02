@@ -6,29 +6,55 @@ import { formatToman } from '@/lib/money'
 import { type LucideIcon } from 'lucide-react'
 import { Loader2 } from 'lucide-react'
 
-// رنگ‌های وضعیت — سبز/کهربایی/قرمز/بنفش/خاکستری (بدون آبی و نیلی)
+/*
+  اجزای مشترک کارا v3.0 — زبان بصری «آرورا»
+  پالت وضعیت‌ها با پشتیبانی کامل حالت تاریک:
+  سبز زمردی = موفق/پرداخت‌شده · کهربایی = در انتظار · بنفش/فوشیا = صادرشده · گلبهی = ناموفق · خاکستری = پیش‌نویس
+*/
 const TONE: Record<string, string> = {
-  ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  PAID: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  SUCCESS: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  ACCEPTED: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  ANSWERED: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  GRACE: 'bg-amber-100 text-amber-800 border-amber-200',
-  PENDING: 'bg-amber-100 text-amber-800 border-amber-200',
-  PENDING_APPROVAL: 'bg-amber-100 text-amber-800 border-amber-200',
-  OPEN: 'bg-amber-100 text-amber-800 border-amber-200',
-  ISSUED: 'bg-violet-100 text-violet-800 border-violet-200',
-  SENT: 'bg-violet-100 text-violet-800 border-violet-200',
-  SUSPENDED: 'bg-red-100 text-red-800 border-red-200',
-  FAILED: 'bg-red-100 text-red-800 border-red-200',
-  CANCELED: 'bg-red-100 text-red-800 border-red-200',
-  DRAFT: 'bg-zinc-100 text-zinc-700 border-zinc-200',
-  CLOSED: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+  ACTIVE: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  PAID: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  SUCCESS: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  ACCEPTED: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  ANSWERED: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  GRACE: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  PENDING: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  PENDING_APPROVAL: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  OPEN: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  ISSUED: 'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-500/30',
+  SENT: 'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-500/30',
+  SUSPENDED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  FAILED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  CANCELED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  DRAFT: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
+  CLOSED: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
+}
+
+const DOT_TONE: Record<string, string> = {
+  ACTIVE: 'bg-emerald-500',
+  PAID: 'bg-emerald-500',
+  SUCCESS: 'bg-emerald-500',
+  ACCEPTED: 'bg-emerald-500',
+  ANSWERED: 'bg-emerald-500',
+  GRACE: 'bg-amber-500',
+  PENDING: 'bg-amber-500',
+  PENDING_APPROVAL: 'bg-amber-500',
+  OPEN: 'bg-amber-500',
+  ISSUED: 'bg-fuchsia-500',
+  SENT: 'bg-fuchsia-500',
+  SUSPENDED: 'bg-rose-500',
+  FAILED: 'bg-rose-500',
+  CANCELED: 'bg-rose-500',
+  DRAFT: 'bg-zinc-400',
+  CLOSED: 'bg-zinc-400',
 }
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
+  const tone = TONE[status] ?? 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30'
+  const dot = DOT_TONE[status] ?? 'bg-zinc-400'
   return (
-    <Badge variant="outline" className={TONE[status] ?? 'bg-zinc-100 text-zinc-700 border-zinc-200'}>
+    <Badge variant="outline" className={`${tone} gap-1.5 font-medium`}>
+      <span className={`inline-block h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
       {label ?? status}
     </Badge>
   )
@@ -49,12 +75,38 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-      <div>
-        <h1 className="text-xl font-bold md:text-2xl">{title}</h1>
-        {description ? <p className="text-sm text-muted-foreground mt-1">{description}</p> : null}
+      <div className="flex items-center gap-3">
+        <span className="h-9 w-1.5 rounded-full gradient-brand shrink-0" aria-hidden />
+        <div>
+          <h1 className="text-xl font-extrabold md:text-2xl">{title}</h1>
+          {description ? <p className="text-sm text-muted-foreground mt-1">{description}</p> : null}
+        </div>
       </div>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </div>
+  )
+}
+
+// نشان آیکونی گرادیانی — برای کارت‌های KPI و هدر بخش‌ها
+export function GradientIcon({
+  icon: Icon,
+  tone = 'brand',
+  className = '',
+}: {
+  icon: LucideIcon
+  tone?: 'brand' | 'emerald' | 'amber' | 'rose'
+  className?: string
+}) {
+  const map = {
+    brand: 'gradient-brand text-white',
+    emerald: 'gradient-emerald text-white',
+    amber: 'gradient-amber text-white',
+    rose: 'gradient-rose text-white',
+  } as const
+  return (
+    <span className={`flex h-9 w-9 items-center justify-center rounded-xl shrink-0 ${map[tone]} shadow-sm ${className}`} aria-hidden>
+      <Icon className="h-4.5 w-4.5" />
+    </span>
   )
 }
 
@@ -70,9 +122,9 @@ export function EmptyState({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-8 text-center md:p-12">
-      <div className="rounded-full bg-muted p-3">
-        <Icon className="h-6 w-6 text-muted-foreground" />
+    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-8 text-center md:p-12 animate-fade-up">
+      <div className="rounded-2xl gradient-brand-soft p-3.5">
+        <Icon className="h-6 w-6 text-primary" />
       </div>
       <div>
         <p className="font-semibold">{title}</p>
