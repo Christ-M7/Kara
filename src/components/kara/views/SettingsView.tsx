@@ -19,8 +19,8 @@ import { Label } from '@/components/ui/label'
 import { api, ApiClientError, authedFetch } from '@/lib/client/api'
 import { ORG_ROLES, SYSTEM_ROLES } from '@/lib/labels'
 import { type Me } from '@/lib/types'
-import { Download, LogOut, ShieldAlert } from 'lucide-react'
-import { PageHeader, SubmitButton } from '../bits'
+import { Database, Download, LogOut, ShieldAlert, User } from 'lucide-react'
+import { GradientIcon, PageHeader, SubmitButton } from '../bits'
 
 // تنظیمات: پروفایل، خروجی داده (حریم خصوصی)، حذف حساب، خروج
 export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: () => Promise<void>; onLogout: () => Promise<void> }) {
@@ -81,16 +81,23 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
 
   return (
     <div>
+      <div className="aurora" aria-hidden />
+
       <PageHeader title="تنظیمات" description="پروفایل، حریم خصوصی و نشست" />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
+        <Card className="animate-fade-up">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">پروفایل</CardTitle>
-            <CardDescription>
-              شماره: <span dir="ltr">{me.user.phone}</span> · نقش سازمانی: {ORG_ROLES[me.org?.role ?? '']}
-              {me.user.systemRole !== 'NONE' ? ` · نقش سیستمی: ${SYSTEM_ROLES[me.user.systemRole]}` : ''}
-            </CardDescription>
+            <div className="flex items-center gap-3">
+              <GradientIcon icon={User} tone="brand" />
+              <div>
+                <CardTitle className="text-base">پروفایل</CardTitle>
+                <CardDescription>
+                  شماره: <span dir="ltr">{me.user.phone}</span> · نقش سازمانی: {ORG_ROLES[me.org?.role ?? '']}
+                  {me.user.systemRole !== 'NONE' ? ` · نقش سیستمی: ${SYSTEM_ROLES[me.user.systemRole]}` : ''}
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
@@ -103,10 +110,15 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="animate-fade-up">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">حریم خصوصی و داده‌ها</CardTitle>
-            <CardDescription>خروجی کامل داده‌های سازمان در قالب JSON — قابل حمل بین سرویس‌ها</CardDescription>
+            <div className="flex items-center gap-3">
+              <GradientIcon icon={Database} tone="brand" />
+              <div>
+                <CardTitle className="text-base">حریم خصوصی و داده‌ها</CardTitle>
+                <CardDescription>خروجی کامل داده‌های سازمان در قالب JSON — قابل حمل بین سرویس‌ها</CardDescription>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-3">
             {canExport ? (
@@ -144,7 +156,7 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>انصراف</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700"
+              className="gradient-rose text-white hover:brightness-110"
               disabled={deleting}
               onClick={(e) => {
                 e.preventDefault()
@@ -157,10 +169,13 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
         </AlertDialogContent>
       </AlertDialog>
 
-      <Card className="mt-4">
-        <CardContent className="flex items-center justify-between p-4">
-          <span className="text-sm text-muted-foreground">خروج از حساب در این دستگاه</span>
-          <Button variant="outline" onClick={onLogout}>
+      <Card className="mt-4 animate-fade-up">
+        <CardContent className="flex items-center justify-between gap-3 p-4">
+          <div className="flex items-center gap-3">
+            <GradientIcon icon={LogOut} tone="rose" />
+            <span className="text-sm text-muted-foreground">خروج از حساب در این دستگاه</span>
+          </div>
+          <Button variant="destructive" onClick={onLogout}>
             <LogOut className="me-2 h-4 w-4" />
             خروج
           </Button>
