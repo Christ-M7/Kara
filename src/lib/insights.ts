@@ -89,7 +89,7 @@ export function buildPrompt(m: InsightMetrics): string {
     JSON.stringify(m),
     '',
     'دقیقاً خروجی JSON زیر را بده (بدون هیچ متن یا کد بلاک دیگر):',
-    '{"insights":[{"title":"...","body":"...","tone":"positive|warning|info"}]%',
+    '{"insights":[{"title":"...","body":"...","tone":"positive|warning|info"}]}',
     'شرایط: دقیقاً ۳ بینش عملی و کوتاه؛ هر body حداکثر ۲ جمله؛ لحن مشاور کسب‌وکار با انگلیسی‌نویسی ممنوع؛ اعداد مبلغ با واحد تومان؛ tone فقط یکی از positive یا warning یا info.',
   ].join('\n')
 }
