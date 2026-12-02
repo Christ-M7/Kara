@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -21,22 +21,68 @@ import { api, ApiClientError } from '@/lib/client/api'
 import { calcTax, formatDateFa, formatToman, parseAmount } from '@/lib/money'
 import { INVOICE_STATUS } from '@/lib/labels'
 import { type Customer, type Invoice, type Me } from '@/lib/types'
-import { FileText, Plus, Send, Trash2, CircleCheck } from 'lucide-react'
-import { EmptyState, Loading, Money, PageHeader, StatusBadge, SubmitButton } from '../bits'
+import { type LucideIcon } from 'lucide-react'
+import { CircleCheck, FileCheck2, FilePlus, FileText, Plus, Printer, Search, Send, Trash2 } from 'lucide-react'
+import { EmptyState, GradientIcon, Loading, Money, PageHeader, StatusBadge, SubmitButton } from '../bits'
+import { InvoicePrint } from '../InvoicePrint'
 
 type ItemRow = { description: string; quantity: string; unitPrice: string }
 
 const EDIT_INVOICE_ROLES = ['OWNER', 'ADMIN', 'OPERATOR', 'ACCOUNTANT']
 const PAY_INVOICE_ROLES = ['OWNER', 'ADMIN', 'ACCOUNTANT']
 
+// فرمت عدد فارسی — برای شاخص‌های نمایشی
+const faNum = (v: number) => v.toLocaleString('fa-IR')
+
+// کارت کوچک شاخص (KPI) — فقط نمایشی؛ داده‌ها از همان state فاکتورها محاسبه می‌شوند
+function MiniKpi({
+  icon,
+  tone,
+  label,
+  delay,
+  children,
+}: {
+  icon: LucideIcon
+  tone: 'brand' | 'emerald' | 'amber' | 'rose'
+  label: string
+  delay: string
+  children: React.ReactNode
+}) {
+  return (
+    <Card className="card-hover animate-fade-up" style={{ animationDelay: delay }}>
+      <CardContent className="flex items-center gap-3 p-4">
+        <GradientIcon icon={icon} tone={tone} />
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">{label}</p>
+          <p className="mt-1 text-lg leading-none">{children}</p>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 // جریان کامل فاکتور: ایجاد پیش‌نویس → صدور → ارسال به مؤدیان → ثبت پرداخت مشتری
-export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => Promise<void> }) {
+// دلتا ۳.۰-۱: جستجوی هوشمند لیست + باز شدن مستقیم از پالت فرمان
+// دلتا ۳.۰-۲: چاپ/PDF سند رسمی فاکتور
+export function InvoicesView({
+  me,
+  onRefreshMe,
+  focusInvoiceId = null,
+  onFocusConsumed,
+}: {
+  me: Me
+  onRefreshMe: () => Promise<void>
+  focusInvoiceId?: string | null
+  onFocusConsumed?: () => void
+}) {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
+  const [q, setQ] = useState('')
   const [newOpen, setNewOpen] = useState(false)
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [printInvoice, setPrintInvoice] = useState<Invoice | null>(null)
 
   const canEdit = EDIT_INVOICE_ROLES.includes(me.org?.role ?? '')
   const canPay = PAY_INVOICE_ROLES.includes(me.org?.role ?? '')
@@ -57,6 +103,23 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
     load()
   }, [load])
 
+  // شاخص‌های نمایشی — بدون API جدید، صرفاً از لیست فعلی (همان state) محاسبه می‌شود
+  const kpis = useMemo(() => {
+    const list = invoices ?? []
+    const now = new Date()
+    let thisMonth = 0
+    let issuedTotal = 0
+    let paidTotal = 0
+    for (const inv of list) {
+      const d = new Date(inv.createdAt)
+      if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) thisMonth++
+      // صادرشده شامل وضعیت‌های قبل از تسویه است (صادرشده/ارسال به مؤدیان)
+      if (inv.status === 'ISSUED' || inv.status === 'SENT') issuedTotal += inv.total
+      if (inv.status === 'PAID') paidTotal += inv.total
+    }
+    return { thisMonth, issuedTotal, paidTotal }
+  }, [invoices])
+
   const openDetail = async (id: string) => {
     setDetailLoading(true)
     try {
@@ -68,6 +131,45 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
       setDetailLoading(false)
     }
   }
+
+  // مصرف فوکوس جستجوی سراسری — باز شدن مستقیم جزئیات فاکتور هدف
+  const focusHandledRef = useRef(false)
+  useEffect(() => {
+    if (!focusInvoiceId || invoices === null || focusHandledRef.current) return
+    focusHandledRef.current = true
+    void openDetail(focusInvoiceId).finally(() => onFocusConsumed?.())
+     
+  }, [focusInvoiceId, invoices])
+
+  // چاپ — پس از mount سند، دیالوگ چاپ مرورگر باز می‌شود؛ پس از پایان، سند حذف می‌شود
+  // گارد ایمنی: اگر afterprint فعال نشد (مثلاً لغو در برخی مرورگرها)، پس از ۶۰ ثانیه پاک می‌شود
+  useEffect(() => {
+    if (!printInvoice) return
+    const timer = setTimeout(() => window.print(), 120)
+    const after = () => setPrintInvoice(null)
+    const safety = setTimeout(() => setPrintInvoice(null), 60_000)
+    window.addEventListener('afterprint', after)
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(safety)
+      window.removeEventListener('afterprint', after)
+    }
+  }, [printInvoice])
+
+  // فیلتر هوشمند سمت کلاینت — شماره فاکتور، نام مشتری یا مبلغ
+  const visibleInvoices = useMemo(() => {
+    const list = invoices ?? []
+    const term = q.trim()
+    if (!term) return list
+    const digits = term.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    const needle = term.toLowerCase()
+    return list.filter((inv) => {
+      if (inv.number !== null && (String(inv.number).includes(digits) || inv.number.toLocaleString('fa-IR').includes(term))) return true
+      if (inv.customer.name.toLowerCase().includes(needle)) return true
+      if (String(inv.total).includes(digits)) return true
+      return false
+    })
+  }, [invoices, q])
 
   const action = async (path: string, successMsg: string) => {
     setActionLoading(path)
@@ -87,7 +189,20 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
 
   return (
     <div>
+      {/* صحنه آرورا — هاله پس‌زمینه مختص این نما */}
+      <div className="aurora" aria-hidden />
+
       <PageHeader title="فاکتورها" description="ایجاد، صدور و ارسال فاکتور با نرخ مالیات قابل‌تنظیم">
+        <div className="relative">
+          <Search className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="جستجوی شماره، مشتری یا مبلغ…"
+            className="w-56 pe-9 glass"
+            aria-label="جستجوی فاکتور"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-40" aria-label="فیلتر وضعیت">
             <SelectValue />
@@ -103,7 +218,7 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
         </Select>
         {canEdit ? (
           <Button onClick={() => setNewOpen(true)}>
-            <Plus className="me-2 h-4 w-4" />
+            <FilePlus className="me-2 h-4 w-4" />
             فاکتور جدید
           </Button>
         ) : null}
@@ -111,59 +226,79 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
 
       {invoices === null ? (
         <Loading />
-      ) : invoices.length === 0 ? (
+      ) : visibleInvoices.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title={statusFilter === 'ALL' ? 'هنوز فاکتوری ثبت نشده است' : 'فاکتوری با این وضعیت یافت نشد'}
+          title={q ? 'فاکتوری با این مشخصات یافت نشد' : statusFilter === 'ALL' ? 'هنوز فاکتوری ثبت نشده است' : 'فاکتوری با این وضعیت یافت نشد'}
           description="اولین فاکتور را بسازید: مشتری را انتخاب کنید، اقلام را وارد کنید و مالیات به‌صورت خودکار محاسبه می‌شود."
           action={
             canEdit ? (
               <Button onClick={() => setNewOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <FilePlus className="me-2 h-4 w-4" />
                 ساخت اولین فاکتور
               </Button>
             ) : null
           }
         />
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <div className="max-h-96 overflow-y-auto scroll-slim">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>شماره</TableHead>
-                    <TableHead>مشتری</TableHead>
-                    <TableHead>مبلغ کل</TableHead>
-                    <TableHead>وضعیت</TableHead>
-                    <TableHead className="hidden md:table-cell">تاریخ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.map((inv) => (
-                    <TableRow
-                      key={inv.id}
-                      className="cursor-pointer"
-                      onClick={() => openDetail(inv.id)}
-                      aria-label={`جزئیات فاکتور ${inv.number ?? 'پیش‌نویس'}`}
-                    >
-                      <TableCell className="font-medium">{inv.number ? inv.number.toLocaleString('fa-IR') : '—'}</TableCell>
-                      <TableCell>{inv.customer.name}</TableCell>
-                      <TableCell>
-                        <Money value={inv.total} className="font-medium" />
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={inv.status} label={INVOICE_STATUS[inv.status]} />
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">{formatDateFa(inv.createdAt)}</TableCell>
+        <>
+          {/* ردیف سه کارت شاخص — فاکتور ماه، جمع صادرشده، جمع پرداخت‌شده */}
+          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <MiniKpi icon={FileText} tone="brand" label="فاکتورهای این ماه" delay="0ms">
+              <span className="font-extrabold">{faNum(kpis.thisMonth)}</span>
+              <span className="ms-1 text-xs font-normal text-muted-foreground">فاکتور</span>
+            </MiniKpi>
+            <MiniKpi icon={FileCheck2} tone="brand" label="جمع فاکتورهای صادرشده" delay="80ms">
+              <span className="font-extrabold">{formatToman(kpis.issuedTotal)}</span>
+              <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
+            </MiniKpi>
+            <MiniKpi icon={CircleCheck} tone="emerald" label="جمع پرداخت‌شده" delay="160ms">
+              <span className="font-extrabold">{formatToman(kpis.paidTotal)}</span>
+              <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
+            </MiniKpi>
+          </div>
+
+          <Card className="animate-fade-up">
+            <CardContent className="p-0">
+              <div className="max-h-96 overflow-y-auto scroll-slim">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="text-start text-muted-foreground text-xs">شماره</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">مشتری</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">مبلغ کل</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">وضعیت</TableHead>
+                      <TableHead className="hidden text-start text-muted-foreground text-xs md:table-cell">تاریخ</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleInvoices.map((inv) => (
+                      <TableRow
+                        key={inv.id}
+                        className="cursor-pointer hover:bg-muted/40"
+                        onClick={() => openDetail(inv.id)}
+                        aria-label={`جزئیات فاکتور ${inv.number ?? 'پیش‌نویس'}`}
+                      >
+                        <TableCell className="font-medium">{inv.number ? inv.number.toLocaleString('fa-IR') : '—'}</TableCell>
+                        <TableCell>{inv.customer.name}</TableCell>
+                        <TableCell>
+                          <Money value={inv.total} className="font-medium" />
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={inv.status} label={INVOICE_STATUS[inv.status]} />
+                        </TableCell>
+                        <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{formatDateFa(inv.createdAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
       )}
+
+      {printInvoice ? <InvoicePrint invoice={printInvoice} orgName={me.org?.name ?? 'سازمان'} /> : null}
 
       {newOpen ? (
         <NewInvoiceDialog
@@ -192,19 +327,20 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
                 </DialogDescription>
               </DialogHeader>
 
+              {/* اقلام فاکتور — با اسکرول سبک */}
               <div className="max-h-64 overflow-y-auto scroll-slim rounded-lg border">
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>شرح</TableHead>
-                      <TableHead>تعداد</TableHead>
-                      <TableHead>قیمت واحد</TableHead>
-                      <TableHead>جمع</TableHead>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="text-start text-muted-foreground text-xs">شرح</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">تعداد</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">قیمت واحد</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">جمع</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {detail.items.map((it) => (
-                      <TableRow key={it.id}>
+                      <TableRow key={it.id} className="hover:bg-muted/40">
                         <TableCell>{it.description}</TableCell>
                         <TableCell>{it.quantity.toLocaleString('fa-IR')}</TableCell>
                         <TableCell>{formatToman(it.unitPrice)}</TableCell>
@@ -215,7 +351,8 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
                 </Table>
               </div>
 
-              <div className="space-y-1 rounded-lg bg-muted/60 p-4 text-sm">
+              {/* جمع‌ها — پس‌زمینه گرادیان نرم برند (در حالت تاریک بدون گرادیان) */}
+              <div className="space-y-1 rounded-lg gradient-brand-soft p-4 text-sm dark:bg-none! dark:bg-primary/10">
                 <div className="flex justify-between">
                   <span>جمع اقلام</span>
                   <Money value={detail.subtotal} />
@@ -225,9 +362,9 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
                   <Money value={detail.taxAmount} />
                 </div>
                 <Separator className="my-2" />
-                <div className="flex justify-between font-bold">
+                <div className="flex justify-between text-base font-extrabold">
                   <span>مبلغ نهایی</span>
-                  <Money value={detail.total} />
+                  <span className="text-gradient-brand">{formatToman(detail.total)} تومان</span>
                 </div>
               </div>
 
@@ -266,6 +403,11 @@ export function InvoicesView({ me, onRefreshMe }: { me: Me; onRefreshMe: () => P
                     ثبت پرداخت مشتری
                   </SubmitButton>
                 ) : null}
+                {/* چاپ/PDF — برای همه نقش‌ها حتی VIEWER (دلتا ۳.۰-۲) */}
+                <Button variant="outline" onClick={() => setPrintInvoice(detail)}>
+                  <Printer className="me-2 h-4 w-4" />
+                  چاپ / PDF
+                </Button>
               </DialogFooter>
             </>
           ) : (
@@ -435,7 +577,7 @@ function NewInvoiceDialog({
                   disabled={items.length === 1}
                   aria-label="حذف قلم"
                 >
-                  <Trash2 className="h-4 w-4 text-red-600" />
+                  <Trash2 className="h-4 w-4 text-rose-600 dark:text-rose-400" />
                 </Button>
               </div>
             ))}
@@ -449,7 +591,8 @@ function NewInvoiceDialog({
             </Button>
           </div>
 
-          <div className="space-y-1 rounded-lg bg-muted/60 p-4 text-sm">
+          {/* جمع‌های زنده — پس‌زمینه گرادیان نرم برند (در حالت تاریک بدون گرادیان) */}
+          <div className="space-y-1 rounded-lg gradient-brand-soft p-4 text-sm dark:bg-none! dark:bg-primary/10">
             <div className="flex justify-between">
               <span>جمع اقلام</span>
               <span>{formatToman(totals.subtotal)} تومان</span>
@@ -458,15 +601,15 @@ function NewInvoiceDialog({
               <span>مالیات ارزش افزوده ({taxRate.toLocaleString('fa-IR')}٪)</span>
               <span>{formatToman(totals.taxAmount)} تومان</span>
             </div>
-            <div className="flex justify-between pt-1 font-bold">
+            <div className="flex justify-between pt-1 text-base font-extrabold">
               <span>مبلغ نهایی</span>
-              <span>{formatToman(totals.total)} تومان</span>
+              <span className="text-gradient-brand">{formatToman(totals.total)} تومان</span>
             </div>
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             انصراف
           </Button>
           <SubmitButton onClick={submit} loading={saving} disabled={!totals.valid}>
