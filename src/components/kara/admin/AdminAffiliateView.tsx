@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiClientError } from '@/lib/client/api'
 import { formatToman } from '@/lib/money'
-import { Check, X, Banknote } from 'lucide-react'
+import { Banknote, Check, Gift, X } from 'lucide-react'
+import { EmptyState, PageHeader, StatusBadge, SubmitButton } from '../bits'
 
 type AdminAffiliateData = {
   pendingCommissions: number
@@ -38,6 +39,31 @@ type PendingDecision = {
   commissionId: string
   decision: 'APPROVED' | 'REJECTED' | 'PAID'
 }
+
+// نگاشت وضعیت‌های دامنه به تُن آرورا — فقط لایه نمایش
+const REFERRAL_TONE: Record<string, string> = {
+  ATTRIBUTED: 'PENDING',
+  REWARDED: 'SUCCESS',
+  REJECTED: 'FAILED',
+}
+
+const COMMISSION_TONE: Record<string, string> = {
+  PENDING_REVIEW: 'PENDING',
+  APPROVED: 'SUCCESS',
+  PAID: 'PAID',
+  REJECTED: 'FAILED',
+}
+
+const COMMISSION_LABEL: Record<string, string> = {
+  PENDING_REVIEW: 'در انتظار',
+  APPROVED: 'تاییدشده',
+  PAID: 'پرداخت‌شده',
+  REJECTED: 'ردشده',
+}
+
+// کلاس هدر و ردیف جدول در زبان «آرورا»
+const TH = 'bg-muted/50 text-muted-foreground text-xs'
+const TR = 'hover:bg-muted/40 transition'
 
 // پنل ادمین — همکاری در فروش: بررسی کمیسیون‌ها و تصمیم تایید/رد/پرداخت
 export function AdminAffiliateView() {
@@ -92,70 +118,68 @@ export function AdminAffiliateView() {
   if (!data) return null
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg">همکاری در فروش — بررسی پورسانت‌ها</CardTitle>
-          <CardDescription>
-            {data.pendingCommissions > 0
-              ? `${data.pendingCommissions.toLocaleString('fa-IR')} کمیسیون در انتظار بررسی است.`
-              : 'کمیسیون در انتظار بررسی وجود ندارد.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="space-y-6">
+      <div className="aurora" aria-hidden />
+
+      <PageHeader title="همکاری در فروش — بررسی پورسانت‌ها" description="تصمیم تایید/رد/پرداخت برای کمیسیون‌های همکاران؛ هر اقدام در لاگ ممیز ثبت می‌شود">
+        {data.pendingCommissions > 0 ? (
+          <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 font-medium">
+            {data.pendingCommissions.toLocaleString('fa-IR')} کمیسیون در انتظار بررسی
+          </Badge>
+        ) : null}
+      </PageHeader>
+
+      <Card className="animate-fade-up">
+        <CardContent className="p-6">
           {data.affiliates.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">هنوز هیچ کد معرفی ساخته نشده است.</p>
+            <EmptyState icon={Gift} title="هنوز هیچ کد معرفی ساخته نشده است" description="با ساخت اولین کد معرف، صف بررسی پورسانت‌ها اینجا شکل می‌گیرد." />
           ) : (
             <div className="space-y-4">
               {data.affiliates.map((aff) => (
-                <div key={aff.id} className="rounded-lg border p-4">
+                // کارت نرم کهربایی — صف بررسی کمیسیون‌های در انتظار
+                <div key={aff.id} className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 dark:bg-amber-500/[0.05]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="flex items-center gap-2 text-sm font-bold">
-                        <span dir="ltr" className="font-mono">{aff.code}</span>
-                        <Badge variant={aff.status === 'ACTIVE' ? 'default' : 'destructive'}>
-                          {aff.status === 'ACTIVE' ? 'فعال' : 'تعلیق‌شده'}
-                        </Badge>
+                        <span dir="ltr" className="font-mono tracking-wider">{aff.code}</span>
+                        <StatusBadge status={aff.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED'} label={aff.status === 'ACTIVE' ? 'فعال' : 'تعلیق‌شده'} />
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {aff.user.name ?? '—'} · <span dir="ltr">{aff.user.phone}</span>
                       </p>
                     </div>
-                    <div className="flex gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
                       <span>ارجاع: {aff.stats.totalReferrals.toLocaleString('fa-IR')}</span>
                       <span>تبدیل: {aff.stats.rewarded.toLocaleString('fa-IR')}</span>
-                      <span>در انتظار: {formatToman(aff.stats.pendingAmount)} ت</span>
-                      <span>پرداخت‌شده: {formatToman(aff.stats.paidAmount)} ت</span>
+                      <span className="font-semibold text-amber-700 dark:text-amber-400">در انتظار: {formatToman(aff.stats.pendingAmount)} ت</span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">پرداخت‌شده: {formatToman(aff.stats.paidAmount)} ت</span>
                     </div>
                   </div>
 
                   {aff.referrals.length > 0 ? (
-                    <div className="mt-3 max-h-72 overflow-y-auto rounded-md border">
+                    <div className="mt-3 max-h-72 overflow-y-auto scroll-slim rounded-md border">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="text-start">سازمان</TableHead>
-                            <TableHead className="text-start">کاربر معرفی‌شده</TableHead>
-                            <TableHead className="text-start">وضعیت</TableHead>
-                            <TableHead className="text-start">کمیسیون</TableHead>
-                            <TableHead className="text-start">اقدام</TableHead>
+                            <TableHead className={`text-start ${TH}`}>سازمان</TableHead>
+                            <TableHead className={`text-start ${TH}`}>کاربر معرفی‌شده</TableHead>
+                            <TableHead className={`text-start ${TH}`}>وضعیت</TableHead>
+                            <TableHead className={`text-start ${TH}`}>کمیسیون</TableHead>
+                            <TableHead className={`text-start ${TH}`}>اقدام</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {aff.referrals.map((r) => (
-                            <TableRow key={r.id}>
+                            <TableRow key={r.id} className={TR}>
                               <TableCell className="text-sm font-medium">{r.orgName ?? '—'}</TableCell>
                               <TableCell className="text-xs" dir="ltr">
                                 {r.referredUser.phone}
                               </TableCell>
                               <TableCell>
-                                <Badge
-                                  variant={
-                                    r.status === 'REJECTED' ? 'destructive' : r.status === 'REWARDED' ? 'default' : 'outline'
-                                  }
-                                >
-                                  {r.status === 'ATTRIBUTED' ? 'منتسب' : r.status === 'REWARDED' ? 'تبدیل' : 'رد'}
-                                </Badge>
+                                <StatusBadge
+                                  status={REFERRAL_TONE[r.status] ?? r.status}
+                                  label={r.status === 'ATTRIBUTED' ? 'منتسب' : r.status === 'REWARDED' ? 'تبدیل' : 'رد'}
+                                />
                                 {r.fraudNote ? (
                                   <p className="mt-1 text-[10px] text-destructive">{r.fraudNote}</p>
                                 ) : null}
@@ -166,26 +190,14 @@ export function AdminAffiliateView() {
                                 ) : (
                                   <div className="space-y-1">
                                     {r.commissions.map((c) => (
-                                      <p key={c.id} className="text-xs">
-                                        {formatToman(c.amount)} ت · {c.rate}٪ ·{' '}
-                                        <span
-                                          className={
-                                            c.status === 'PENDING_REVIEW'
-                                              ? 'text-amber-600'
-                                              : c.status === 'REJECTED'
-                                                ? 'text-destructive'
-                                                : 'text-emerald-600'
-                                          }
-                                        >
-                                          {c.status === 'PENDING_REVIEW'
-                                            ? 'در انتظار'
-                                            : c.status === 'APPROVED'
-                                              ? 'تاییدشده'
-                                              : c.status === 'PAID'
-                                                ? 'پرداخت‌شده'
-                                                : 'ردشده'}
-                                        </span>
-                                      </p>
+                                      <div key={c.id} className="flex flex-wrap items-center gap-1.5 text-xs">
+                                        <span className="font-semibold">{formatToman(c.amount)} ت</span>
+                                        <span className="text-muted-foreground">{c.rate.toLocaleString('fa-IR')}٪</span>
+                                        <StatusBadge
+                                          status={COMMISSION_TONE[c.status] ?? c.status}
+                                          label={COMMISSION_LABEL[c.status] ?? c.status}
+                                        />
+                                      </div>
                                     ))}
                                   </div>
                                 )}
@@ -197,29 +209,30 @@ export function AdminAffiliateView() {
                                     <div key={c.id} className="flex gap-1">
                                       {c.status === 'PENDING_REVIEW' ? (
                                         <>
+                                          {/* تایید زمردی و رد گلبهی — تصمیم در دیالوگ نهایی می‌شود */}
                                           <Button
                                             size="icon"
-                                            className="h-7 w-7"
+                                            className="h-7 w-7 border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
                                             variant="outline"
-                                            aria-label="تایید"
+                                            aria-label="تایید کمیسیون"
                                             onClick={() => setPending({ commissionId: c.id, decision: 'APPROVED' })}
                                           >
-                                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                            <Check className="h-3.5 w-3.5" />
                                           </Button>
                                           <Button
                                             size="icon"
-                                            className="h-7 w-7"
+                                            className="h-7 w-7 border-rose-500/40 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
                                             variant="outline"
-                                            aria-label="رد"
+                                            aria-label="رد کمیسیون"
                                             onClick={() => setPending({ commissionId: c.id, decision: 'REJECTED' })}
                                           >
-                                            <X className="h-3.5 w-3.5 text-destructive" />
+                                            <X className="h-3.5 w-3.5" />
                                           </Button>
                                         </>
                                       ) : (
                                         <Button
                                           size="sm"
-                                          className="h-7 gap-1 px-2 text-xs"
+                                          className="h-7 gap-1 border-emerald-500/40 px-2 text-xs text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400"
                                           variant="outline"
                                           onClick={() => setPending({ commissionId: c.id, decision: 'PAID' })}
                                         >
@@ -266,14 +279,14 @@ export function AdminAffiliateView() {
             onChange={(e) => setNote(e.target.value)}
             rows={3}
           />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setPending(null)} disabled={acting}>
               انصراف
             </Button>
-            <Button onClick={decide} disabled={acting}>
-              {acting ? 'در حال ثبت...' : 'ثبت تصمیم'}
-            </Button>
-          </div>
+            <SubmitButton onClick={decide} loading={acting}>
+              ثبت تصمیم
+            </SubmitButton>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

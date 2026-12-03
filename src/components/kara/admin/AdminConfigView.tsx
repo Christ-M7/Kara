@@ -2,18 +2,22 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, ApiClientError } from '@/lib/client/api'
 import { formatDateFa, formatToman } from '@/lib/money'
 import { featureLabel } from '@/lib/labels'
 import { type AdminPlan, type TaxRateRow } from '@/lib/types'
-import { CalendarClock, Percent, RefreshCcw } from 'lucide-react'
-import { Loading, PageHeader, SubmitButton } from '../bits'
+import { CalendarClock, Package, Percent, RefreshCcw } from 'lucide-react'
+import { GradientIcon, Loading, PageHeader, SubmitButton } from '../bits'
 
 type DunningResult = { renewed: number; graced: number; suspended: number }
+
+// کلاس هدر و ردیف جدول در زبان «آرورا»
+const TH = 'bg-muted/50 text-muted-foreground text-xs'
+const TR = 'hover:bg-muted/40 transition'
 
 // پیکربندی: نرخ مالیات، پلن‌ها، اجرای دستی dunning
 export function AdminConfigView() {
@@ -80,17 +84,26 @@ export function AdminConfigView() {
     }
   }
 
+  // نرخ فعال = جدیدترین تاریخ اعمال — فقط برای نمایش چیپ، منطق سرور دست‌نخورده
+  const activeRateId = rates && rates.length > 0
+    ? rates.reduce((a, b) => (new Date(a.effectiveFrom) >= new Date(b.effectiveFrom) ? a : b)).id
+    : null
+
   return (
     <div className="space-y-6">
+      <div className="aurora" aria-hidden />
+
       <PageHeader title="پیکربندی سامانه" description="نرخ مالیات، پلن‌ها و چرخه تمدید اشتراک" />
 
-      <Card>
+      <Card className="animate-fade-up">
         <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Percent className="h-4 w-4" />
-            نرخ مالیات بر ارزش افزوده
-          </CardTitle>
-          <CardDescription>نرخ با تاریخ اعمال نگهداری می‌شود؛ فاکتورهای جدید از آخرین نرخ فعال استفاده می‌کنند.</CardDescription>
+          <div className="flex items-center gap-3">
+            <GradientIcon icon={Percent} tone="brand" />
+            <div>
+              <CardTitle className="text-base">نرخ مالیات بر ارزش افزوده</CardTitle>
+              <CardDescription>نرخ با تاریخ اعمال نگهداری می‌شود؛ فاکتورهای جدید از آخرین نرخ فعال استفاده می‌کنند.</CardDescription>
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex max-w-md gap-2">
@@ -113,14 +126,24 @@ export function AdminConfigView() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>نرخ</TableHead>
-                    <TableHead>از تاریخ</TableHead>
+                    <TableHead className={TH}>نرخ</TableHead>
+                    <TableHead className={TH}>از تاریخ</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rates.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="font-medium">{r.rate.toLocaleString('fa-IR')}٪</TableCell>
+                    <TableRow key={r.id} className={TR}>
+                      <TableCell>
+                        <span className="flex items-center gap-2 font-medium">
+                          {r.rate.toLocaleString('fa-IR')}٪
+                          {r.id === activeRateId ? (
+                            // چیپ نرخ فعال — گرادیان نرم برند
+                            <Badge variant="outline" className="gradient-brand-soft border-primary/25 font-semibold">
+                              فعال
+                            </Badge>
+                          ) : null}
+                        </span>
+                      </TableCell>
                       <TableCell>{formatDateFa(r.effectiveFrom)}</TableCell>
                     </TableRow>
                   ))}
@@ -131,10 +154,15 @@ export function AdminConfigView() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="animate-fade-up">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">پلن‌ها و نسخه‌های قیمت</CardTitle>
-          <CardDescription>هر تغییر قیمت، نسخه جدید می‌سازد؛ اشتراک‌های فعال به نسخه خودشان قفل می‌مانند.</CardDescription>
+          <div className="flex items-center gap-3">
+            <GradientIcon icon={Package} tone="brand" />
+            <div>
+              <CardTitle className="text-base">پلن‌ها و نسخه‌های قیمت</CardTitle>
+              <CardDescription>هر تغییر قیمت، نسخه جدید می‌سازد؛ اشتراک‌های فعال به نسخه خودشان قفل می‌مانند.</CardDescription>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           {plans === null ? (
@@ -142,14 +170,14 @@ export function AdminConfigView() {
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {plans.map((p) => (
-                <div key={p.id} className="rounded-lg border p-4">
+                <div key={p.id} className="card-hover rounded-xl border p-4">
                   <p className="font-bold">{p.name}</p>
                   <p className="mb-2 text-xs text-muted-foreground" dir="ltr">
                     {p.code}
                   </p>
                   <div className="space-y-2">
                     {p.versions.slice(0, 3).map((v) => (
-                      <div key={v.id} className="rounded bg-muted/60 p-2 text-sm">
+                      <div key={v.id} className="rounded-lg bg-muted/60 p-2 text-sm">
                         <div className="flex justify-between font-medium">
                           <span>{formatToman(v.price)} تومان</span>
                           <span className="text-xs text-muted-foreground">{formatDateFa(v.effectiveFrom)}</span>
@@ -167,15 +195,17 @@ export function AdminConfigView() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="animate-fade-up">
         <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CalendarClock className="h-4 w-4" />
-            چرخه تمدید اشتراک (Dunning)
-          </CardTitle>
-          <CardDescription>
-            در عملیات: cron شبانه. در اسکلت: اجرای دستی — تمدید خودکار از کیف پول، در کمبود موجودی مهلت ۷ روزه و سپس تعلیق.
-          </CardDescription>
+          <div className="flex items-center gap-3">
+            <GradientIcon icon={CalendarClock} tone="amber" />
+            <div>
+              <CardTitle className="text-base">چرخه تمدید اشتراک (Dunning)</CardTitle>
+              <CardDescription>
+                در عملیات: cron شبانه. در اسکلت: اجرای دستی — تمدید خودکار از کیف پول، در کمبود موجودی مهلت ۷ روزه و سپس تعلیق.
+              </CardDescription>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           <SubmitButton onClick={runDunning} loading={runningDunning}>
