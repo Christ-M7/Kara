@@ -6,12 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, ApiClientError } from '@/lib/client/api'
 import { formatToman } from '@/lib/money'
-import { Gift, Copy, RefreshCw, Users, TrendingUp, Wallet } from 'lucide-react'
+import { type LucideIcon, Coins, Copy, Gift, Link2, MousePointerClick, RefreshCw, UserPlus, Users, Wallet } from 'lucide-react'
+import { EmptyState, GradientIcon, StatusBadge } from '../bits'
 
 type AffiliateMe = {
   code: string
@@ -45,6 +44,24 @@ const COMMISSION_STATUS: Record<string, string> = {
   PAID: 'پرداخت‌شده',
   REJECTED: 'ردشده',
 }
+
+// نگاشت وضعیت‌های دامنه به تُن آرورا — فقط لایه نمایش، منطق دست‌نخورده
+const REFERRAL_TONE: Record<string, string> = {
+  ATTRIBUTED: 'PENDING',
+  REWARDED: 'SUCCESS',
+  REJECTED: 'FAILED',
+}
+
+const COMMISSION_TONE: Record<string, string> = {
+  PENDING_REVIEW: 'PENDING',
+  APPROVED: 'SUCCESS',
+  PAID: 'PAID',
+  REJECTED: 'FAILED',
+}
+
+// کلاس هدر و ردیف جدول در زبان «آرورا»
+const TH = 'bg-muted/50 text-muted-foreground text-xs'
+const TR = 'hover:bg-muted/40 transition'
 
 // نمای ماژول همکاری در فروش — کد معرف، آمار و ارجاع‌ها
 export function AffiliateView() {
@@ -107,91 +124,123 @@ export function AffiliateView() {
   if (!data) return null
 
   return (
-    <div className="space-y-4">
-      <Card>
+    <div className="space-y-6">
+      <div className="aurora" aria-hidden />
+
+      {/* کارت گرادیانی کد معرف — صدر نما */}
+      <Card className="gradient-brand text-white border-0 glow-brand animate-fade-up">
         <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Gift className="h-5 w-5" />
-            همکاری در فروش
-          </CardTitle>
-          <CardDescription>
-            کد معرف خود را به دیگران بدهید؛ پس از ثبت‌نام سازمان آن‌ها با کد شما، {data.ratePct.toLocaleString('fa-IR')}٪ از اولین
-            شارژ اشتراک پولی‌شان به‌عنوان پورسانت ثبت و پس از تایید مالی پرداخت می‌شود.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex-1 min-w-48 space-y-1.5">
-              <Label htmlFor="affCode">کد معرف شما</Label>
-              <div className="flex gap-2">
-                <Input id="affCode" dir="ltr" value={data.code} readOnly className="font-mono font-bold tracking-widest" />
-                <Button variant="outline" size="icon" onClick={copyCode} aria-label="کپی کد معرف">
-                  <Copy className="h-4 w-4" />
-                </Button>
-                <Button variant="outline" size="icon" onClick={rotate} disabled={rotating} aria-label="ساخت کد جدید">
-                  <RefreshCw className={`h-4 w-4 ${rotating ? 'animate-spin' : ''}`} />
-                </Button>
-              </div>
+          <div className="flex items-center gap-3">
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm"
+              aria-hidden
+            >
+              <Link2 className="h-5 w-5" />
+            </span>
+            <div>
+              <CardTitle className="text-lg text-white">همکاری در فروش</CardTitle>
+              <CardDescription className="text-white/80">
+                کد معرف خود را به دیگران بدهید؛ پس از ثبت‌نام سازمان آن‌ها با کد شما، {data.ratePct.toLocaleString('fa-IR')}٪ از
+                اولین شارژ اشتراک پولی‌شان به‌عنوان پورسانت ثبت و پس از تایید مالی پرداخت می‌شود.
+              </CardDescription>
             </div>
-            <Badge variant={data.status === 'ACTIVE' ? 'default' : 'destructive'}>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              dir="ltr"
+              className="flex h-11 min-w-56 flex-1 items-center rounded-lg bg-white/15 px-4 font-mono text-lg font-bold tracking-widest backdrop-blur-sm sm:max-w-xs"
+            >
+              {data.code}
+            </div>
+            <Button
+              size="icon"
+              onClick={copyCode}
+              aria-label="کپی کد معرف"
+              className="border-0 bg-white/15 text-white hover:bg-white/25"
+            >
+              <Copy className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              onClick={rotate}
+              disabled={rotating}
+              aria-label="ساخت کد جدید"
+              className="border-0 bg-white/15 text-white hover:bg-white/25"
+            >
+              <RefreshCw className={`h-4 w-4 ${rotating ? 'animate-spin' : ''}`} />
+            </Button>
+            <Badge variant="outline" className="border-white/30 bg-white/15 text-white">
               {data.status === 'ACTIVE' ? 'فعال' : 'تعلیق‌شده'}
             </Badge>
           </div>
 
+          {/* سه شاخص کلیدی همکاری — کلیک/ثبت‌نام/کمیسیون */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard icon={Users} label="ارجاع ثبت‌شده" value={data.stats.totalReferrals.toLocaleString('fa-IR')} />
-            <StatCard icon={TrendingUp} label="تبدیل به اشتراک" value={data.stats.rewarded.toLocaleString('fa-IR')} />
-            <StatCard
-              icon={Wallet}
+            <KpiCard icon={MousePointerClick} tone="brand" label="ارجاع ثبت‌شده" value={data.stats.totalReferrals.toLocaleString('fa-IR')} />
+            <KpiCard icon={UserPlus} tone="amber" label="تبدیل به اشتراک" value={data.stats.rewarded.toLocaleString('fa-IR')} />
+            <KpiCard
+              icon={Coins}
+              tone="emerald"
               label="پورسانت تاییدشده"
               value={`${formatToman(data.stats.approvedAmount)} تومان`}
             />
-            <StatCard icon={Wallet} label="پورسانت پرداخت‌شده" value={`${formatToman(data.stats.paidAmount)} تومان`} />
+            <KpiCard
+              icon={Wallet}
+              tone="emerald"
+              label="پورسانت پرداخت‌شده"
+              value={`${formatToman(data.stats.paidAmount)} تومان`}
+            />
           </div>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="animate-fade-up">
         <CardHeader className="pb-3">
           <CardTitle className="text-base">ارجاع‌های شما</CardTitle>
         </CardHeader>
         <CardContent>
           {data.referrals.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              هنوز ارجاعی ثبت نشده است. کد معرف را با همکاران و مخاطبانتان به اشتراک بگذارید.
-            </p>
+            <EmptyState
+              icon={Users}
+              title="هنوز ارجاعی ثبت نشده است"
+              description="کد معرف را با همکاران و مخاطبانتان به اشتراک بگذارید."
+            />
           ) : (
-            <div className="max-h-96 overflow-y-auto rounded-lg border">
+            <div className="max-h-96 overflow-y-auto scroll-slim rounded-lg border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="text-start">سازمان</TableHead>
-                    <TableHead className="text-start">وضعیت</TableHead>
-                    <TableHead className="text-start">پورسانت</TableHead>
-                    <TableHead className="text-start">تاریخ</TableHead>
+                    <TableHead className={`text-start ${TH}`}>سازمان</TableHead>
+                    <TableHead className={`text-start ${TH}`}>وضعیت</TableHead>
+                    <TableHead className={`text-start ${TH}`}>پورسانت</TableHead>
+                    <TableHead className={`text-start ${TH}`}>تاریخ</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.referrals.map((r) => (
-                    <TableRow key={r.id}>
+                    <TableRow key={r.id} className={TR}>
                       <TableCell className="font-medium">{r.orgName ?? '—'}</TableCell>
                       <TableCell>
-                        <Badge variant={r.status === 'REJECTED' ? 'destructive' : r.status === 'REWARDED' ? 'default' : 'outline'}>
-                          {REFERRAL_STATUS[r.status] ?? r.status}
-                        </Badge>
+                        <StatusBadge
+                          status={REFERRAL_TONE[r.status] ?? r.status}
+                          label={REFERRAL_STATUS[r.status] ?? r.status}
+                        />
                       </TableCell>
                       <TableCell>
                         {r.commissions.length === 0 ? (
                           <span className="text-muted-foreground">—</span>
                         ) : (
-                          <div className="space-y-0.5">
+                          <div className="space-y-1">
                             {r.commissions.map((c) => (
-                              <p key={c.id} className="text-xs">
-                                {formatToman(c.amount)} تومان{' '}
-                                <span className="text-muted-foreground">
-                                  ({COMMISSION_STATUS[c.status] ?? c.status})
-                                </span>
-                              </p>
+                              <div key={c.id} className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="font-semibold">{formatToman(c.amount)} تومان</span>
+                                <StatusBadge
+                                  status={COMMISSION_TONE[c.status] ?? c.status}
+                                  label={COMMISSION_STATUS[c.status] ?? c.status}
+                                />
+                              </div>
                             ))}
                           </div>
                         )}
@@ -207,18 +256,48 @@ export function AffiliateView() {
           )}
         </CardContent>
       </Card>
+
+      {/* قوانین پورسانت — کارت با حاشیه گرادیانی */}
+      <Card className="gradient-border animate-fade-up">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Gift className="h-4.5 w-4.5 text-primary" aria-hidden />
+            قوانین پورسانت
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul className="list-inside list-disc space-y-2 text-sm text-muted-foreground">
+            <li>
+              نرخ پورسانت شما {data.ratePct.toLocaleString('fa-IR')}٪ از اولین شارژ اشتراک پولی هر سازمان معرفی‌شده است.
+            </li>
+            <li>پورسانت پس از تایید مدیر مالی ثبت و در چرخه پرداخت واریز می‌شود.</li>
+            <li>کد معرفی که دارای ارجاع تبدیل‌شده باشد، قابل چرخش و تغییر نیست.</li>
+          </ul>
+        </CardContent>
+      </Card>
     </div>
   )
 }
 
-function StatCard({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: string }) {
+// کارت شاخص با نشان گرادیانی — لحن‌ها: brand/amber/emerald
+function KpiCard({
+  icon,
+  tone,
+  label,
+  value,
+}: {
+  icon: LucideIcon
+  tone: 'brand' | 'amber' | 'emerald'
+  label: string
+  value: string
+}) {
   return (
-    <div className="rounded-lg border bg-background p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" />
-        {label}
+    <div className="card-hover rounded-xl border bg-background p-4 text-foreground">
+      <div className="flex items-center gap-2.5">
+        <GradientIcon icon={icon} tone={tone} />
+        <span className="text-xs text-muted-foreground">{label}</span>
       </div>
-      <p className="mt-2 text-lg font-bold">{value}</p>
+      <p className="mt-2.5 text-lg font-bold text-foreground">{value}</p>
     </div>
   )
 }

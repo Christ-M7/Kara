@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -20,11 +21,27 @@ import { api, ApiClientError } from '@/lib/client/api'
 import { formatDateTimeFa } from '@/lib/money'
 import { TICKET_PRIORITY, TICKET_STATUS } from '@/lib/labels'
 import { type TicketDetail, type TicketSummary } from '@/lib/types'
-import { LifeBuoy, Plus, SendHorizonal } from 'lucide-react'
+import { LifeBuoy, MessageSquare, Plus, SendHorizonal } from 'lucide-react'
 import { EmptyState, Loading, PageHeader, StatusBadge, SubmitButton } from '../bits'
 
+// نشان نرم اولویت تیکت — زیاد گلبهی، عادی کهربایی، کم خاکستری
+const PRIORITY_TONE: Record<string, string> = {
+  HIGH: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  NORMAL: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  LOW: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
+}
+
 // تیکت‌ها — دو حالت: سازمانی (کاربر) و ادمین (پشتیبانی)
-export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
+// دلتا ۳.۰-۱: پشتیبانی باز شدن مستقیم ترد از جستجوی سراسری پالت فرمان
+export function TicketsView({
+  scope,
+  focusTicketId = null,
+  onFocusConsumed,
+}: {
+  scope: 'org' | 'admin'
+  focusTicketId?: string | null
+  onFocusConsumed?: () => void
+}) {
   const [tickets, setTickets] = useState<TicketSummary[] | null>(null)
   const [newOpen, setNewOpen] = useState(false)
   const [threadId, setThreadId] = useState<string | null>(null)
@@ -61,6 +78,16 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
       }
     }
   }, [])
+
+  // مصرف فوکوس جستجوی سراسری — باز شدن مستقیم ترد تیکت هدف پس از لود فهرست
+  const focusHandledRef = useRef(false)
+  useEffect(() => {
+    if (!focusTicketId || tickets === null || focusHandledRef.current) return
+    focusHandledRef.current = true
+    setThreadId(focusTicketId)
+    void loadThread(focusTicketId)
+    onFocusConsumed?.()
+  }, [focusTicketId, tickets, loadThread, onFocusConsumed])
 
   const create = async () => {
     setSending(true)
@@ -106,12 +133,14 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
 
   return (
     <div>
+      <div className="aurora" aria-hidden />
+
       <PageHeader
         title={scope === 'admin' ? 'مدیریت تیکت‌های پشتیبانی' : 'تیکت‌های پشتیبانی'}
         description={scope === 'admin' ? 'صف مدیریت تیکت — پاسخ با SLA' : 'سوالات و مشکلات خود را با تیم پشتیبانی در میان بگذارید'}
       >
         <Button onClick={() => setNewOpen(true)}>
-          <Plus className="me-2 h-4 w-4" />
+          <LifeBuoy className="me-2 h-4 w-4" />
           تیکت جدید
         </Button>
       </PageHeader>
@@ -131,9 +160,9 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
           }
         />
       ) : (
-        <Card>
+        <Card className="animate-fade-up">
           <CardContent className="p-0">
-            <div className="divide-y">
+            <div className="max-h-96 divide-y overflow-y-auto scroll-slim">
               {tickets.map((t) => (
                 <button
                   key={t.id}
@@ -142,17 +171,30 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
                     setThread(null)
                     loadThread(t.id)
                   }}
-                  className="flex w-full items-center justify-between gap-3 p-4 text-start transition-colors hover:bg-muted"
+                  className="flex w-full items-center justify-between gap-3 p-4 text-start transition hover:bg-muted/40"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-medium">{t.subject}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {scope === 'admin' ? `${t.user.phone}${t.org ? ` · ${t.org.name}` : ''} · ` : ''}
-                      {t._count.messages} پیام · {formatDateTimeFa(t.createdAt)}
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <MessageSquare className="h-3 w-3" aria-hidden />
+                        {t._count.messages.toLocaleString('fa-IR')} پیام
+                      </span>
+                      <span aria-hidden>·</span>
+                      <span>{formatDateTimeFa(t.createdAt)}</span>
+                      {scope === 'admin' ? (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span dir="ltr">{t.user.phone}</span>
+                          {t.org ? <span>· {t.org.name}</span> : null}
+                        </>
+                      ) : null}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{TICKET_PRIORITY[t.priority]}</span>
+                    <Badge variant="outline" className={`${PRIORITY_TONE[t.priority] ?? PRIORITY_TONE.LOW} font-medium`}>
+                      {TICKET_PRIORITY[t.priority] ?? t.priority}
+                    </Badge>
                     <StatusBadge status={t.status} label={TICKET_STATUS[t.status]} />
                   </div>
                 </button>
@@ -198,7 +240,7 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setNewOpen(false)}>
+            <Button variant="outline" onClick={() => setNewOpen(false)}>
               انصراف
             </Button>
             <SubmitButton onClick={create} loading={sending} disabled={form.subject.trim().length < 3 || form.body.trim().length < 3}>
@@ -214,7 +256,7 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
           {thread ? (
             <>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
+                <DialogTitle className="flex flex-wrap items-center gap-2">
                   {thread.subject}
                   <StatusBadge status={thread.status} label={TICKET_STATUS[thread.status]} />
                 </DialogTitle>
@@ -223,12 +265,13 @@ export function TicketsView({ scope }: { scope: 'org' | 'admin' }) {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-3 max-h-80 overflow-y-auto scroll-slim rounded-lg border p-3">
+              {/* گفتگو — سمت پشتیبانی گرادیانی برند، سمت سازمان مات */}
+              <div className="max-h-80 space-y-3 overflow-y-auto scroll-slim rounded-lg border bg-muted/20 p-3">
                 {thread.messages.map((m) => (
                   <div key={m.id} className={`flex ${m.authorSide === 'ADMIN' ? 'justify-start' : 'justify-end'}`}>
                     <div
-                      className={`max-w-[85%] rounded-xl p-3 text-sm ${
-                        m.authorSide === 'ADMIN' ? 'bg-muted' : 'bg-emerald-600 text-white'
+                      className={`max-w-[85%] rounded-2xl p-3 text-sm ${
+                        m.authorSide === 'ADMIN' ? 'gradient-brand text-white shadow-md shadow-fuchsia-500/20' : 'bg-muted'
                       }`}
                     >
                       <p className="mb-1 text-xs opacity-80">
