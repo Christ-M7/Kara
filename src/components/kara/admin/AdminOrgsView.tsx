@@ -9,8 +9,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { api, ApiClientError } from '@/lib/client/api'
 import { formatDateFa, formatToman } from '@/lib/money'
 import { type AdminOrg } from '@/lib/types'
-import { Search } from 'lucide-react'
-import { Loading, PageHeader, StatusBadge } from '../bits'
+import { Building2, Search } from 'lucide-react'
+import { EmptyState, Loading, PageHeader, StatusBadge } from '../bits'
+
+// کلاس هدر و ردیف جدول در زبان «آرورا»
+const TH = 'bg-muted/50 text-muted-foreground text-xs'
+const TR = 'hover:bg-muted/40 transition'
 
 // فهرست سازمان‌های سامانه — تعلیق فقط با ابرادمین
 export function AdminOrgsView({ systemRole }: { systemRole: string }) {
@@ -50,6 +54,8 @@ export function AdminOrgsView({ systemRole }: { systemRole: string }) {
 
   return (
     <div>
+      <div className="aurora" aria-hidden />
+
       <PageHeader title="سازمان‌ها" description="همه مستأجرهای سامانه">
         <div className="relative">
           <Search className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -65,43 +71,50 @@ export function AdminOrgsView({ systemRole }: { systemRole: string }) {
       {orgs === null ? (
         <Loading />
       ) : orgs.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">سازمانی ثبت نشده است.</CardContent>
-        </Card>
+        <EmptyState icon={Building2} title="سازمانی ثبت نشده است" description="با ثبت‌نام اولین سازمان، فهرست مستأجرها اینجا شکل می‌گیرد." />
       ) : (
-        <Card>
+        <Card className="animate-fade-up">
           <CardContent className="p-0">
             <div className="max-h-96 overflow-y-auto scroll-slim">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>نام</TableHead>
-                    <TableHead>مالک</TableHead>
-                    <TableHead>اعضا</TableHead>
-                    <TableHead>فاکتورها</TableHead>
-                    <TableHead>پلن</TableHead>
-                    <TableHead>موجودی</TableHead>
-                    <TableHead>وضعیت</TableHead>
-                    <TableHead className="hidden md:table-cell">ایجاد</TableHead>
-                    {isSuperadmin ? <TableHead>اقدام</TableHead> : null}
+                    <TableHead className={TH}>نام</TableHead>
+                    <TableHead className={TH}>مالک</TableHead>
+                    <TableHead className={TH}>اعضا</TableHead>
+                    <TableHead className={TH}>فاکتورها</TableHead>
+                    <TableHead className={TH}>پلن</TableHead>
+                    <TableHead className={TH}>موجودی</TableHead>
+                    <TableHead className={TH}>وضعیت</TableHead>
+                    <TableHead className={`hidden md:table-cell ${TH}`}>ایجاد</TableHead>
+                    {isSuperadmin ? <TableHead className={TH}>اقدام</TableHead> : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {orgs.map((o) => (
-                    <TableRow key={o.id}>
+                    <TableRow key={o.id} className={TR}>
                       <TableCell className="font-medium">{o.name}</TableCell>
                       <TableCell dir="ltr">{o.members[0]?.user.phone ?? '—'}</TableCell>
                       <TableCell>{(o.memberCount ?? o._count.members).toLocaleString('fa-IR')}</TableCell>
                       <TableCell>{o._count.invoices.toLocaleString('fa-IR')}</TableCell>
                       <TableCell>{o.subscriptions[0]?.planVersion.plan.name ?? '—'}</TableCell>
-                      <TableCell>{formatToman(o.wallet?.balance ?? 0)}</TableCell>
+                      <TableCell className="font-semibold">{formatToman(o.wallet?.balance ?? 0)}</TableCell>
                       <TableCell>
                         <StatusBadge status={o.status} label={o.status === 'ACTIVE' ? 'فعال' : 'تعلیق'} />
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">{formatDateFa(o.createdAt)}</TableCell>
+                      <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{formatDateFa(o.createdAt)}</TableCell>
                       {isSuperadmin ? (
                         <TableCell>
-                          <Button variant="outline" size="sm" onClick={() => toggleStatus(o)}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => toggleStatus(o)}
+                            className={
+                              o.status === 'ACTIVE'
+                                ? 'text-rose-600 hover:bg-rose-500/10 dark:text-rose-400'
+                                : 'text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-400'
+                            }
+                          >
                             {o.status === 'ACTIVE' ? 'تعلیق' : 'فعال‌سازی'}
                           </Button>
                         </TableCell>
