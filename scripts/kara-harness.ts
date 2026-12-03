@@ -66,14 +66,14 @@ async function signup(phone?: string) {
   return { phone: p, access: v.json.data.accessToken as string, refresh: v.json.data.refreshToken as string, me: me.json.data }
 }
 
-// ────────────────────── بازیگرها ──────────────────────
+// ───────────────────────── بازیگرها ─────────────────────────
 console.log('=== Players ===')
 const A = await signup()
 const ADM = await signup('09120000000')
 check('ADM دارای نقش SUPERADMIN است', ADM.me?.user?.systemRole === 'SUPERADMIN', ADM.me?.user?.systemRole)
 check('A بدون سازمان (needsOrg=true)', A.me?.needsOrg === true)
 
-// ────────────────────── S1: احراز هویت و امنیت پایه ──────────────────────
+// ───────────────────────── S1: احراز هویت و امنیت پایه ─────────────────────────
 console.log('=== S1 Auth ===')
 {
   const r = await req('POST', '/api/auth/otp', { body: { phone: '12345' } })
@@ -99,7 +99,7 @@ console.log('=== S1 Auth ===')
   check('notifications با توکن → 200', isOk(r6))
 }
 
-// ────────────────────── S2: سازمان ──────────────────────
+// ───────────────────────── S2: سازمان ─────────────────────────
 console.log('=== S2 Org ===')
 {
   const r = await req('POST', '/api/auth/org', { token: A.access, body: { name: 'ک' } })
@@ -122,7 +122,7 @@ console.log('=== S2 Org ===')
   check('خروجی بدون توکن → 401', ex401.status === 401)
 }
 
-// ────────────────────── S3: CRM ──────────────────────
+// ───────────────────────── S3: CRM ─────────────────────────
 console.log('=== S3 CRM ===')
 let customerA1 = ''
 const CUSTOMER_PHONE_A = '09121111111'
@@ -168,7 +168,7 @@ const CUSTOMER_PHONE_A = '09121111111'
   check('مشتری حذف‌شده از فهرست حذف شد (soft-delete)', Array.isArray(arrAfter) && !arrAfter.some((c: any) => c.id === tmpId))
 }
 
-// ────────────────────── S4: فاکتور و مالیات ──────────────────────
+// ───────────────────────── S4: فاکتور و مالیات ─────────────────────────
 console.log('=== S4 Invoices + VAT ===')
 let invoiceA1 = ''
 let invoiceA2 = ''
@@ -245,7 +245,7 @@ let observedTaxRate = -1
   check('فاکتور ناموجود → 404', list404.status === 404, list404.status)
 }
 
-// ────────────────────── S5: کیف پول، درگاه و دفترچه ──────────────────────
+// ───────────────────────── S5: کیف پول، درگاه و دفترچه ─────────────────────────
 console.log('=== S5 Wallet ===')
 {
   const w0 = await req('GET', '/api/wallet', { token: A.access })
@@ -312,7 +312,7 @@ console.log('=== S5 Wallet ===')
   check('وضعیت فاکتور پس از تسویه → PAID', invObj?.status === 'PAID', invObj?.status)
 }
 
-// ────────────────────── S6: اشتراک و ارتقا ──────────────────────
+// ───────────────────────── S6: اشتراک و ارتقا ─────────────────────────
 console.log('=== S6 Subscription ===')
 let paidVersionId = ''
 let paidVersionName = ''
@@ -350,7 +350,7 @@ let otherVersionPrice = 0
   check('ارسال مجدد به مؤدیان → 409 ALREADY_SENT', mo2.status === 409 && mo2.json?.code === 'ALREADY_SENT', mo2.json)
 }
 
-// ────────────────────── S7: همکاری در فروش ──────────────────────
+// ───────────────────────── S7: همکاری در فروش ─────────────────────────
 console.log('=== S7 Affiliate ===')
 let oldCode = ''
 let newCode = ''
@@ -422,7 +422,7 @@ const C = await signup()
   }
 }
 
-// ────────────────────── S8: RBAC و جداسازی بین سازمان‌ها ──────────────────────
+// ───────────────────────── S8: RBAC و جداسازی بین سازمان‌ها ─────────────────────────
 console.log('=== S8 RBAC + Isolation ===')
 {
   const M = await signup()
@@ -478,7 +478,7 @@ console.log('=== S8 RBAC + Isolation ===')
   check('کاربر عادی به API ادمین راه ندارد → 403', aAdmin.status === 403, aAdmin.status)
 }
 
-// ────────────────────── S9: تیکت‌ها ──────────────────────
+// ───────────────────────── S9: تیکت‌ها ─────────────────────────
 console.log('=== S9 Tickets ===')
 let ticketA = ''
 {
@@ -509,7 +509,7 @@ let ticketA = ''
   check('C به تیکت A دسترسی ندارد → 403/404', cGetA.status === 403 || cGetA.status === 404, cGetA.status)
 }
 
-// ────────────────────── S10: اعلان‌ها ──────────────────────
+// ───────────────────────── S10: اعلان‌ها ─────────────────────────
 console.log('=== S10 Notifications ===')
 {
   const n = await req('GET', '/api/notifications?limit=20', { token: A.access })
@@ -530,7 +530,7 @@ console.log('=== S10 Notifications ===')
   check('اعلان بدون توکن → 401', n401.status === 401)
 }
 
-// ────────────────────── S11: پنل ادمین ──────────────────────
+// ───────────────────────── S11: پنل ادمین ─────────────────────────
 console.log('=== S11 Admin ===')
 {
   const stats = await req('GET', '/api/admin/stats', { token: ADM.access })
@@ -583,7 +583,7 @@ console.log('=== S11 Admin ===')
   }
 }
 
-// ────────────────────── S12: داشبورد و دستیار هوشمند ──────────────────────
+// ───────────────────────── S12: داشبورد و دستیار هوشمند ─────────────────────────
 console.log('=== S12 Dashboard + AI ===')
 {
   const dash = await req('GET', '/api/dashboard', { token: A.access })
@@ -608,7 +608,7 @@ console.log('=== S12 Dashboard + AI ===')
   check('دستیار بدون توکن → 401', ins401.status === 401)
 }
 
-// ────────────────────── S13: همزمانی و نشست ──────────────────────
+// ───────────────────────── S13: همزمانی و نشست ─────────────────────────
 console.log('=== S13 Concurrency ===')
 {
   const bw = await req('GET', '/api/wallet', { token: B.access })
@@ -640,7 +640,7 @@ console.log('=== S13 Concurrency ===')
 }
 
 
-// ────────────────────── S14: ویژگی‌های نسخه ۳.۰ ──────────────────────
+// ───────────────────────── S14: ویژگی‌های نسخه ۳.۰ ─────────────────────────
 console.log('=== S14 v3.0 Features (search/audit/words) ===')
 {
   // ── جستجوی هوشمند سراسری ──
@@ -728,7 +728,7 @@ console.log('=== S14 v3.0 Features (search/audit/words) ===')
   check('عدد به حروف: ۳۱۰ (سی و یک درست)', amountToFaWords(31) === 'سی و یک تومان', amountToFaWords(31))
 }
 
-// ────────────────────── جمع‌بندی ──────────────────────
+// ───────────────────────── جمع‌بندی ─────────────────────────
 console.log('')
 console.log('=========================================')
 console.log(`RESULT: ${PASS} passed, ${FAIL} failed, total ${PASS + FAIL}`)
