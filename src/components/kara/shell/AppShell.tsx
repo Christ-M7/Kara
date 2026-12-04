@@ -19,6 +19,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { CommandPalette } from './CommandPalette'
 import {
   BadgeCheck,
+  BarChart3,
   FileText,
   Gift,
   LayoutDashboard,
@@ -40,11 +41,13 @@ import { AffiliateView } from '../views/AffiliateView'
 import { TeamView } from '../views/TeamView'
 import { TicketsView } from '../views/TicketsView'
 import { SettingsView } from '../views/SettingsView'
+import { ReportsView } from '../views/ReportsView'
 
 const NAV = [
   { key: 'dashboard', label: 'داشبورد', icon: LayoutDashboard },
   { key: 'customers', label: 'مشتریان', icon: Users },
   { key: 'invoices', label: 'فاکتورها', icon: FileText },
+  { key: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
   { key: 'wallet', label: 'کیف پول', icon: Wallet },
   { key: 'subscription', label: 'اشتراک', icon: BadgeCheck },
   { key: 'affiliate', label: 'همکاری در فروش', icon: Gift },
@@ -226,6 +229,7 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
             {view === 'dashboard' ? <DashboardView me={me} onNavigate={(v) => go(v)} /> : null}
             {view === 'customers' ? <CustomersView focusCustomerId={focus?.type === 'customer' ? focus.id : null} onFocusConsumed={() => setFocus(null)} /> : null}
             {view === 'invoices' ? <InvoicesView me={me} onRefreshMe={onRefreshMe} focusInvoiceId={focus?.type === 'invoice' ? focus.id : null} onFocusConsumed={() => setFocus(null)} /> : null}
+            {view === 'reports' ? <ReportsView /> : null}
             {view === 'wallet' ? <WalletView me={me} onRefreshMe={onRefreshMe} /> : null}
             {view === 'subscription' ? <SubscriptionView me={me} onRefreshMe={onRefreshMe} onNavigate={(v) => go(v)} /> : null}
             {view === 'affiliate' ? <AffiliateView /> : null}
@@ -235,7 +239,7 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
           </div>
 
           <footer className="mt-auto border-t bg-background/60 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground backdrop-blur dark:bg-card/40">
-            کارا — پلتفرم اداره مجازی کسب‌وکار (نسخه ۳.۰) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
+            کارا — پلتفرم اداره مجازی کسب‌وکار (نسخه ۴.۰) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
           </footer>
         </main>
       </div>
