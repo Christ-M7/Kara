@@ -1,6 +1,6 @@
 // تایپ‌های مشترک کلاینت — از پاسخ APIها
 
-export type OrgFeatures = { maxUsers: number | null; maxInvoicesPerMonth: number | null; moadian: string }
+export type OrgFeatures = { maxUsers: number | null; maxInvoicesPerMonth: number | null; maxCatalogItems: number | null; moadian: string }
 
 export type OrgSubscription = {
   id: string
@@ -43,6 +43,8 @@ export type Invoice = {
   id: string
   number: number | null
   status: string
+  convertedFromId?: string | null
+  hasActivePayLink?: boolean
   subtotal: number
   taxRate: number
   taxAmount: number
@@ -209,3 +211,53 @@ export type Insight = { title: string; body: string; tone: 'positive' | 'warning
 
 // پاسخ سرویس بینش‌ها — source نشان می‌دهد خروجی از AI است یا قواعد آفلاین
 export type InsightsResponse = { insights: Insight[]; source: 'ai' | 'heuristic' }
+
+// ─── دلتا ۴.۰: کاتالوگ، لینک پرداخت عمومی، نشست‌ها، گزارش تحلیلی، خلاصه حساب ───
+
+export type CatalogItem = {
+  id: string
+  title: string
+  unitPrice: number
+  note: string | null
+  createdAt: string
+}
+
+export type PublicPayInfo = {
+  orgName: string
+  invoiceNumber: number | null
+  status: string
+  customerName: string
+  dueDate: string | null
+  items: { description: string; quantity: number; unitPrice: number; total: number }[]
+  subtotal: number
+  taxRate: number
+  taxAmount: number
+  total: number
+}
+
+export type SessionInfo = {
+  id: string
+  current: boolean
+  userAgent: string | null
+  createdAt: string
+  rotatedAt: string | null
+  expiresAt: string
+}
+
+export type AnalyticsResponse = {
+  months: { key: string; label: string; issuedCount: number; issuedTotal: number; paidCount: number; paidTotal: number; overdueCount: number; overdueTotal: number }[]
+  topCustomers: { customerId: string; name: string; paidTotal: number; paidCount: number }[]
+  avgDaysToPay: number | null
+  collectionRatePct: number | null
+  overdueTotal: number
+  overdueCount: number
+  issuedTotalSum: number
+  paidTotalSum: number
+}
+
+export type CustomerStatement = {
+  customer: { id: string; name: string; phone: string | null }
+  invoices: { id: string; number: number | null; status: string; subtotal: number; taxRate: number; taxAmount: number; total: number; issueDate: string | null; dueDate: string | null; paidAt: string | null; createdAt: string }[]
+  payments: { id: string; invoiceId: string; method: string; amount: number; paidAt: string }[]
+  summary: { openBalance: number; paidTotal: number; invoicedTotal: number; invoicesCount: number; paymentsCount: number }
+}

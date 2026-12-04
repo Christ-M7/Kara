@@ -13,9 +13,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         customer: { select: { id: true, name: true, phone: true } },
         items: true,
         payments: { orderBy: { paidAt: 'desc' } },
+        payLinks: { where: { revokedAt: null }, select: { id: true } },
       },
     })
     if (!invoice || invoice.orgId !== org.id) throw new ApiError('فاکتور یافت نشد', 404)
-    return jsonOk({ invoice })
+    // دلتا ۴.۰-۳: پرچم لینک پرداخت فعال برای UI ابطال
+    const { payLinks, ...rest } = invoice
+    return jsonOk({ invoice: { ...rest, hasActivePayLink: payLinks.length > 0 } })
   })
 }

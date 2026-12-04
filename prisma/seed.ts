@@ -16,10 +16,12 @@ async function ensurePlan(code: string, name: string, price: number, features: R
     where: { planId: plan.id, price: BigInt(price) },
   })
   if (existingVersion) {
-    const featureCount = await db.planFeature.count({ where: { planVersionId: existingVersion.id } })
-    if (featureCount === 0) {
-      await db.planFeature.createMany({
-        data: Object.entries(features).map(([key, value]) => ({ planVersionId: existingVersion.id, key, value })),
+    // دلتا ۴.۰: backfill ویژگی‌های جدید به نسخه‌های موجود (upsert تک‌به‌تک)
+    for (const [key, value] of Object.entries(features)) {
+      await db.planFeature.upsert({
+        where: { planVersionId_key: { planVersionId: existingVersion.id, key } },
+        update: { value },
+        create: { planVersionId: existingVersion.id, key, value },
       })
     }
     return
@@ -36,21 +38,25 @@ async function main() {
   await ensurePlan('free', 'رایگان', 0, {
     maxUsers: '1',
     maxInvoicesPerMonth: '20',
+    maxCatalogItems: '20',
     moadian: 'none',
   })
   await ensurePlan('basic', 'پایه', 290_000, {
     maxUsers: '3',
     maxInvoicesPerMonth: '-1',
+    maxCatalogItems: '100',
     moadian: 'included',
   })
   await ensurePlan('pro', 'حرفه‌ای', 790_000, {
     maxUsers: '10',
     maxInvoicesPerMonth: '-1',
+    maxCatalogItems: '500',
     moadian: 'included',
   })
   await ensurePlan('org', 'سازمانی', 2_500_000, {
     maxUsers: '-1',
     maxInvoicesPerMonth: '-1',
+    maxCatalogItems: '-1',
     moadian: 'included',
   })
 
