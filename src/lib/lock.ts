@@ -1,9 +1,15 @@
-// قفل درون-فرایندی به‌ازای کلید (مثلاً wallet:<orgId>)
+// قفل درون-فرایندی به‌ازای کلید (مثلاً wallet:<orgId> یا audit-chain)
+// دلتا ۳.۵: نقشه قفل روی globalThis ذخیره می‌شود — باندل‌های route مختلف در
+// Turbopack نسخه‌های جدا از این ماژول می‌سازند؛ بدون globalThis هر route
+// نقشه قفل خودش را داشت و سریال‌سازی بین‌route‌ای (مثلاً زنجیره ممیز)
+// عملاً از کار می‌افتاد.
 // در اسکلت SQLite: نویسنده‌ها باید سریال شوند تا «database is locked» رخ ندهد.
 // در نسخه عملیاتی PostgreSQL: قفل ردیفی SELECT ... FOR UPDATE جایگزین می‌شود؛
 // فراخوان‌ها بدون تغییر باقی می‌مانند (همان مرز انتزاع مستند در wallet.ts).
 
-const locks = new Map<string, Promise<unknown>>()
+const g = globalThis as unknown as { karaLocks?: Map<string, Promise<unknown>> }
+const locks = g.karaLocks ?? new Map<string, Promise<unknown>>()
+g.karaLocks = locks
 
 export function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(key) ?? Promise.resolve()

@@ -66,3 +66,4 @@ server.log
 
 # upload folder — فایل‌های باینری موقت کاربر و اسکرین‌شات‌های تست
 upload/
+tool-results/
