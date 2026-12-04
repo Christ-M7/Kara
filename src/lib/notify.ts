@@ -13,6 +13,8 @@ export type NotificationKind =
   | 'COMMISSION_APPROVED'
   | 'TRANSFER_APPROVED'
   | 'WELCOME'
+  | 'RECURRENCE_QUOTA' // دلتا ۵.۰-۱: اجرای فاکتور تکراری به دلیل سقف پلن انجام نشد
+  | 'RECURRENCE_ERROR' // دلتا ۵.۰-۱: خطای پردازش برنامه تکراری
 
 export async function notifyOrg(orgId: string, kind: NotificationKind, title: string, body: string) {
   try {
