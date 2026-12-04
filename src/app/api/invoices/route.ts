@@ -2,7 +2,7 @@ import { type NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ApiError, handle, jsonOk, readJson } from '@/lib/api'
 import { requireOrgContext } from '@/lib/auth'
-import { assertCanCreateInvoice } from '@/lib/entitlements'
+import { assertCanCreateInvoice, featuresOf, getOrgFeatures } from '@/lib/entitlements'
 import { getActiveTaxRate } from '@/lib/tax'
 import { logAudit, logEvent } from '@/lib/audit'
 
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const invoices = await db.invoice.findMany({
       where: {
         orgId: org.id,
-        ...(status && ['DRAFT', 'ISSUED', 'SENT', 'PAID', 'CANCELED'].includes(status) ? { status } : {}),
+        ...(status && ['QUOTE', 'DRAFT', 'ISSUED', 'SENT', 'PAID', 'CANCELED'].includes(status) ? { status } : {}),
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -31,8 +31,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   return handle(async () => {
     const { org, user } = await requireOrgContext(req, ...INVOICE_ROLES)
-    const body = await readJson<{ customerId?: string; items?: ItemInput[]; dueDate?: string }>(req)
-    const features = await assertCanCreateInvoice(org.id)
+    // دلتا ۴.۰-۱: kind=QUOTE پیشفاکتور می‌سازد — از سقف فاکتور ماه مستثنا، بدون شماره و صدور
+    const body = await readJson<{ customerId?: string; items?: ItemInput[]; dueDate?: string; kind?: 'QUOTE' }>(req)
+    const isQuote = body.kind === 'QUOTE'
+    // سقف فاکتور فقط برای فاکتور واقعی (نه پیشفاکتور) اعمال می‌شود
+    const features = isQuote
+      ? featuresOf((await getOrgFeatures(org.id)).subscription)
+      : await assertCanCreateInvoice(org.id)
 
     if (!body.customerId) throw new ApiError('انتخاب مشتری الزامی است', 400, 'NO_CUSTOMER')
     const customer = await db.customer.findUnique({ where: { id: body.customerId } })
@@ -71,7 +76,8 @@ export async function POST(req: NextRequest) {
           data: {
             orgId: org.id,
             customerId: customer.id,
-            status: 'DRAFT',
+            // دلتا ۴.۰-۱: پیشفاکتور با وضعیت QUOTE ساخته می‌شود — پس از پذیرش، به فاکتور تبدیل می‌شود
+            status: isQuote ? 'QUOTE' : 'DRAFT',
             subtotal: BigInt(subtotal),
             taxRate,
             taxAmount: BigInt(taxAmount),
@@ -97,12 +103,12 @@ export async function POST(req: NextRequest) {
     await logAudit({
       actorId: user.id,
       orgId: org.id,
-      action: 'invoice.create',
+      action: isQuote ? 'quote.create' : 'invoice.create',
       entity: 'invoice',
       entityId: invoice.id,
-      after: { customerId: customer.id, subtotal, taxRate, total, items: items.length, maxInvoicesPerMonth: features.maxInvoicesPerMonth },
+      after: { customerId: customer.id, subtotal, taxRate, total, items: items.length, kind: isQuote ? 'QUOTE' : 'INVOICE', maxInvoicesPerMonth: features.maxInvoicesPerMonth },
     })
-    await logEvent('invoice_created', org.id, user.id, { total })
+    await logEvent(isQuote ? 'quote_created' : 'invoice_created', org.id, user.id, { total })
 
     return jsonOk({ invoice })
   })

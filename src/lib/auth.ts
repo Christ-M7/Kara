@@ -108,7 +108,7 @@ export function getBearerToken(req: NextRequest): string | undefined {
   return undefined
 }
 
-export type AuthUser = { id: string; phone: string; name: string | null; systemRole: string; status: string }
+export type AuthUser = { id: string; phone: string; name: string | null; systemRole: string; status: string; sid?: string }
 
 export async function getAuthUser(req: NextRequest): Promise<AuthUser | null> {
   // اولویت: کوکی httpOnly؛ در بسترهای بلاک‌کننده کوکی، فالبک Bearer.
@@ -132,7 +132,7 @@ async function userFromPayload(payload: ReturnType<typeof verifyJwt>): Promise<A
     })
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) return null
   }
-  return { id: user.id, phone: user.phone, name: user.name, systemRole: user.systemRole, status: user.status }
+  return { id: user.id, phone: user.phone, name: user.name, systemRole: user.systemRole, status: user.status, sid: payload.sid ?? undefined }
 }
 
 export async function requireUser(req: NextRequest): Promise<AuthUser> {
