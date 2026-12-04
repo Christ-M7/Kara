@@ -8,9 +8,20 @@ import { AuthFlow } from './auth/AuthFlow'
 import { AppShell } from './shell/AppShell'
 import { AdminShell } from './shell/AdminShell'
 import { CreateOrgScreen } from './auth/CreateOrgScreen'
+import { PublicPayScreen } from './views/PublicPayScreen'
 import { Loading } from './bits'
 
 type Phase = 'loading' | 'auth' | 'createOrg' | 'app' | 'admin'
+
+// دلتا ۴.۰-۳: لینک پرداخت عمومی — ریشه با ?pay=token صفحه پرداخت بدون ورود را باز می‌کند
+function readPayToken(): string | null {
+  try {
+    const p = new URLSearchParams(window.location.search).get('pay')
+    return p && /^[a-f0-9]{32}$/.test(p) ? p : null
+  } catch {
+    return null
+  }
+}
 
 // نقش‌های سیستمی که به پنل ادمین راه دارند (هماهنگ با requireSystemRole در APIها)
 const ADMIN_SYSTEM_ROLES = ['SUPERADMIN', 'FINANCE', 'SUPPORT', 'CONTENT', 'AUDITOR']
@@ -20,6 +31,8 @@ const ADMIN_SYSTEM_ROLES = ['SUPERADMIN', 'FINANCE', 'SUPPORT', 'CONTENT', 'AUDI
 export function KaraApp() {
   const [phase, setPhase] = useState<Phase>('loading')
   const [me, setMe] = useState<Me | null>(null)
+  // دلتا ۴.۰-۳: توکن لینک پرداخت عمومی — lazy initial state (یک‌بار در mount)
+  const [payToken, setPayToken] = useState<string | null>(() => readPayToken())
 
   const loadMe = useCallback(async (): Promise<Phase> => {
     try {
@@ -82,6 +95,22 @@ export function KaraApp() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loading label="کارا در حال آماده‌سازی..." />
       </div>
+    )
+  }
+
+  // لینک پرداخت عمومی — اولویت بر همه فازها (بدون نیاز به نشست)
+  if (payToken) {
+    return (
+      <PublicPayScreen
+        token={payToken}
+        onExit={() => {
+          // پاکسازی URL و بازگشت به جریان عادی برنامه
+          try {
+            window.history.replaceState(null, '', window.location.pathname)
+          } catch {}
+          setPayToken(null)
+        }}
+      />
     )
   }
 
