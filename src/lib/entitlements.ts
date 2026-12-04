@@ -6,6 +6,7 @@ import { ApiError } from './api'
 export type OrgFeatures = {
   maxUsers: number | null
   maxInvoicesPerMonth: number | null
+  maxCatalogItems: number | null
   moadian: 'none' | 'included'
 }
 
@@ -31,6 +32,7 @@ export function featuresOf(sub: ActiveSubscription | null): OrgFeatures {
   return {
     maxUsers: parse('maxUsers'),
     maxInvoicesPerMonth: parse('maxInvoicesPerMonth'),
+    maxCatalogItems: parse('maxCatalogItems'),
     moadian: (map.get('moadian') as OrgFeatures['moadian']) ?? 'none',
   }
 }
@@ -45,12 +47,12 @@ function startOfMonth(): Date {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
 }
 
-// سقف فاکتور پلن رایگان: ۲۰ فاکتور در ماه
+// سقف فاکتور پلن رایگان: ۲۰ فاکتور در ماه — پیشفاکتور (QUOTE) از شمارش مستثناست (دلتا ۴.۰-۱)
 export async function assertCanCreateInvoice(orgId: string): Promise<OrgFeatures> {
   const { features, subscription } = await getOrgFeatures(orgId)
   if (!subscription) throw new ApiError('اشتراک فعالی برای سازمان یافت نشد', 403, 'NO_SUBSCRIPTION')
   if (features.maxInvoicesPerMonth !== null) {
-    const count = await db.invoice.count({ where: { orgId, createdAt: { gte: startOfMonth() } } })
+    const count = await db.invoice.count({ where: { orgId, createdAt: { gte: startOfMonth() }, status: { not: 'QUOTE' } } })
     if (count >= features.maxInvoicesPerMonth) {
       throw new ApiError(
         `سقف پلن (${features.maxInvoicesPerMonth} فاکتور در ماه) تکمیل شده است. برای صدور نامحدود، پلن را ارتقا دهید.`,
@@ -82,4 +84,20 @@ export async function assertMoadianAllowed(orgId: string) {
   if (features.moadian !== 'included') {
     throw new ApiError('ارسال به سامانه مؤدیان در پلن رایگان فعال نیست. پلن را ارتقا دهید.', 403, 'PLAN_LIMIT')
   }
+}
+
+// سقف کاتالوگ خدمات — دلتا ۴.۰-۲
+export async function assertCanAddCatalogItem(orgId: string): Promise<OrgFeatures> {
+  const { features } = await getOrgFeatures(orgId)
+  if (features.maxCatalogItems !== null) {
+    const count = await db.catalogItem.count({ where: { orgId } })
+    if (count >= features.maxCatalogItems) {
+      throw new ApiError(
+        `سقف کاتالوگ پلن (${features.maxCatalogItems} قلم) تکمیل شده است. برای کاتالوگ بزرگ‌تر، پلن را ارتقا دهید.`,
+        403,
+        'QUOTA_EXCEEDED',
+      )
+    }
+  }
+  return features
 }

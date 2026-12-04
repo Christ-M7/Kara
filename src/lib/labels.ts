@@ -1,6 +1,7 @@
 // برچسب‌های فارسی وضعیت‌ها و نقش‌ها
 
 export const INVOICE_STATUS: Record<string, string> = {
+  QUOTE: 'پیشفاکتور',
   DRAFT: 'پیش‌نویس',
   ISSUED: 'صادرشده',
   SENT: 'ارسال به مؤدیان',
@@ -69,6 +70,7 @@ export function featureLabel(key: string, value: string): string {
   const n = Number(value)
   if (key === 'maxUsers') return n === -1 ? 'کاربران نامحدود' : `حداکثر ${n.toLocaleString('fa-IR')} کاربر`
   if (key === 'maxInvoicesPerMonth') return n === -1 ? 'فاکتور نامحدود' : `${n.toLocaleString('fa-IR')} فاکتور در ماه`
+  if (key === 'maxCatalogItems') return n === -1 ? 'کاتالوگ نامحدود' : `کاتالوگ تا ${n.toLocaleString('fa-IR')} قلم`
   if (key === 'moadian') return value === 'included' ? 'اتصال به سامانه مؤدیان' : 'بدون اتصال به مؤدیان'
   return `${key}: ${value}`
 }
@@ -82,6 +84,11 @@ export function featureValueLabel(key: string, value: number | string | null): s
     return value === null || value === -1
       ? 'فاکتور نامحدود در ماه'
       : `تا ${Number(value).toLocaleString('fa-IR')} فاکتور در ماه`
+  }
+  if (key === 'maxCatalogItems') {
+    return value === null || value === -1
+      ? 'کاتالوگ نامحدود'
+      : `کاتالوگ تا ${Number(value).toLocaleString('fa-IR')} قلم`
   }
   if (key === 'moadian') return value === 'included' ? 'اتصال به سامانه مؤدیان' : 'بدون اتصال به مؤدیان'
   return `${key}: ${String(value)}`

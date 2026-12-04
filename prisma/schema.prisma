@@ -47,6 +47,8 @@ model Organization {
   subscriptions Subscription[]
   customers     Customer[]
   invoices      Invoice[]
+  catalogItems  CatalogItem[]
+  paymentLinks  PaymentLink[]
   tickets       Ticket[]
   txns          Txn[]
   auditLogs     AuditLog[] @relation("orgLogs")
@@ -95,11 +97,12 @@ model PlanVersion {
 model PlanFeature {
   id            String @id @default(cuid())
   planVersionId String
-  key           String // maxUsers | maxInvoicesPerMonth | moadian
+  key           String // maxUsers | maxInvoicesPerMonth | maxCatalogItems | moadian
   value         String // '-1' = نامحدود؛ moadian: none | included
 
   planVersion PlanVersion @relation(fields: [planVersionId], references: [id])
 
+  @@unique([planVersionId, key])
   @@index([planVersionId])
 }
 
@@ -172,7 +175,7 @@ model Customer {
   email     String?
   note      String?
   deletedAt DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   org      Organization @relation(fields: [orgId], references: [id])
   invoices Invoice[]
@@ -194,7 +197,7 @@ model Invoice {
   orgId         String
   customerId    String
   number        Int? // هنگام صدور تخصیص می‌یابد
-  status        String    @default("DRAFT") // DRAFT | ISSUED | SENT | PAID | CANCELED
+  status        String    @default("DRAFT") // QUOTE | DRAFT | ISSUED | SENT | PAID | CANCELED
   issueDate     DateTime?
   dueDate       DateTime?
   subtotal      BigInt
@@ -205,6 +208,8 @@ model Invoice {
   moadianStatus String?
   moadianSentAt DateTime?
   paidAt        DateTime?
+  // دلتا ۴.۰-۱: پیشفاکتور — status=QUOTE؛ فاکتور حاصل از تبدیل به ریشه اشاره می‌کند
+  convertedFromId String?
   createdById   String
   createdAt     DateTime  @default(now())
 
@@ -212,6 +217,7 @@ model Invoice {
   customer Customer      @relation(fields: [customerId], references: [id])
   items    InvoiceItem[]
   payments Payment[]
+  payLinks PaymentLink[]
 
   @@index([orgId, status])
   @@index([orgId, createdAt])
@@ -318,12 +324,16 @@ model AuditLog {
   before    String?
   after     String?
   createdAt DateTime @default(now())
+  // زنجیره هش ضدتلاث (دلتا ۳.۵-۱): hash = SHA-256(prevHash | fields)
+  prevHash  String?
+  hash      String?
 
   actor User?         @relation("actorLogs", fields: [actorId], references: [id])
   org   Organization? @relation("orgLogs", fields: [orgId], references: [id])
 
   @@index([action])
   @@index([orgId])
+  @@index([createdAt])
 }
 
 // رویدادهای رفتاری — در فاز ۳ به پایپ‌لاین ClickHouse منتقل می‌شود
@@ -402,9 +412,41 @@ model Notification {
   title     String
   body      String
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   @@index([orgId, readAt])
   @@index([userId, readAt])
   @@index([createdAt])
+}
+
+// ─── دلتا ۴.۰: کاتالوگ خدمات و لینک پرداخت عمومی ───
+
+// کاتالوگ اقلام پرکاربرد هر سازمان — برای سرعت ساخت فاکتور
+model CatalogItem {
+  id          String   @id @default(cuid())
+  orgId       String
+  title       String
+  unitPrice   BigInt
+  note        String?
+  createdAt   DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id])
+
+  @@index([orgId, createdAt])
+}
+
+// لینک پرداخت عمومی فاکتور — توکن یکتا برای صفحه بدون ورود (?pay=token)
+model PaymentLink {
+  id        String    @id @default(cuid())
+  orgId     String
+  invoiceId String
+  token     String    @unique
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  org     Organization @relation(fields: [orgId], references: [id])
+  invoice Invoice      @relation(fields: [invoiceId], references: [id])
+
+  @@index([orgId])
+  @@index([invoiceId])
 }
