@@ -47,7 +47,7 @@ function startOfMonth(): Date {
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
 }
 
-// سقف فاکتور پلن رایگان: ۲۰ فاکتور در ماه — پیشفاکتور (QUOTE) از شمارش مستثناست (دلتا ۴.۰-۱)
+// سقف فاکتور پلن رایگان: ۲۰ فاکتور در ماه
 export async function assertCanCreateInvoice(orgId: string): Promise<OrgFeatures> {
   const { features, subscription } = await getOrgFeatures(orgId)
   if (!subscription) throw new ApiError('اشتراک فعالی برای سازمان یافت نشد', 403, 'NO_SUBSCRIPTION')

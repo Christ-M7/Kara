@@ -66,6 +66,53 @@ export const MEMBER_STATUS: Record<string, string> = {
   REMOVED: 'حذف‌شده',
 }
 
+// ─── دلتا ۵.۰: برچسب‌های اتوماسیون و نقدینگی ───
+
+export const CHEQUE_STATUS: Record<string, string> = {
+  IN_HAND: 'در دست',
+  CLEARED: 'وصول‌شده',
+  BOUNCED: 'برگشتی',
+  CANCELED: 'ابطال‌شده',
+}
+
+export const CHEQUE_DIRECTION: Record<string, string> = {
+  RECEIVED: 'دریافتی',
+  ISSUED: 'پرداختنی',
+}
+
+export const EXPENSE_CATEGORY: Record<string, string> = {
+  RENT: 'اجاره',
+  SALARY: 'حقوق و دستمزد',
+  UTILITY: 'آب، برق، گاز و مخابرات',
+  MARKETING: 'بازاریابی و تبلیغات',
+  TAX: 'مالیات و عوارض',
+  EQUIPMENT: 'تجهیزات و ملزومات',
+  OTHER: 'سایر',
+}
+
+export const RECURRENCE_FREQUENCY: Record<string, string> = {
+  WEEKLY: 'هفتگی',
+  MONTHLY: 'ماهانه',
+}
+
+// روزهای هفته کاری ایران — شنبه تا جمعه
+export const WEEKDAYS_FA: Record<number, string> = {
+  0: 'شنبه',
+  1: 'یکشنبه',
+  2: 'دوشنبه',
+  3: 'سه‌شنبه',
+  4: 'چهارشنبه',
+  5: 'پنجشنبه',
+  6: 'جمعه',
+}
+
+export const RECURRENCE_LAST_STATUS: Record<string, string> = {
+  OK: 'اجرای موفق',
+  QUOTA_EXCEEDED: 'سقف پلن تکمیل',
+  ERROR: 'خطای اجرا',
+  ENDED: 'پایان دوره',
+}
+
 export function featureLabel(key: string, value: string): string {
   const n = Number(value)
   if (key === 'maxUsers') return n === -1 ? 'کاربران نامحدود' : `حداکثر ${n.toLocaleString('fa-IR')} کاربر`
