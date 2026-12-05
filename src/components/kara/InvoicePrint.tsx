@@ -14,13 +14,15 @@ import { INVOICE_STATUS } from '@/lib/labels'
 export function InvoicePrint({ invoice, orgName }: { invoice: Invoice; orgName: string }) {
   const faNum = (v: number) => v.toLocaleString('fa-IR')
   const paid = invoice.status === 'PAID'
+  // دلتا ۴.۰-۱: سند پیشفاکتور — عنوان و برچسب وضعیت متناسب با نوع سند
+  const docTitle = invoice.status === 'QUOTE' ? 'پیشفاکتور فروش' : 'فاکتور فروش'
 
   return (
     <div className="print-area" dir="rtl" aria-hidden>
       {/* سربرگ */}
       <div className="flex items-start justify-between border-b-2 border-black pb-4">
         <div>
-          <h1 className="text-2xl font-extrabold">فاکتور فروش</h1>
+          <h1 className="text-2xl font-extrabold">{docTitle}</h1>
           <p className="mt-1 text-sm">شماره: {invoice.number ? faNum(invoice.number) : 'پیش‌نویس'}</p>
           <p className="text-sm">تاریخ صدور: {formatDateFa(invoice.issueDate ?? invoice.createdAt)}</p>
           {invoice.dueDate ? <p className="text-sm">سررسید: {formatDateFa(invoice.dueDate)}</p> : null}
@@ -52,6 +54,7 @@ export function InvoicePrint({ invoice, orgName }: { invoice: Invoice; orgName: 
             <th className="border border-black/40 p-2 text-start">شرح کالا یا خدمات</th>
             <th className="border border-black/40 p-2 text-start">تعداد</th>
             <th className="border border-black/40 p-2 text-start">قیمت واحد (تومان)</th>
+            <th className="border border-black/40 p-2 text-start">تخفیف</th>
             <th className="border border-black/40 p-2 text-start">جمع (تومان)</th>
           </tr>
         </thead>
@@ -59,9 +62,13 @@ export function InvoicePrint({ invoice, orgName }: { invoice: Invoice; orgName: 
           {invoice.items.map((it, i) => (
             <tr key={it.id}>
               <td className="border border-black/40 p-2">{faNum(i + 1)}</td>
-              <td className="border border-black/40 p-2">{it.description}</td>
+              <td className="border border-black/40 p-2">
+                {it.description}
+                {it.unit ? ` (${it.unit})` : ''}
+              </td>
               <td className="border border-black/40 p-2">{faNum(it.quantity)}</td>
               <td className="border border-black/40 p-2">{formatToman(it.unitPrice)}</td>
+              <td className="border border-black/40 p-2">{it.discount ? `${faNum(it.discount)}٪` : '—'}</td>
               <td className="border border-black/40 p-2">{formatToman(it.total)}</td>
             </tr>
           ))}

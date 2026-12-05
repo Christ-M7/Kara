@@ -20,8 +20,10 @@ import { CommandPalette } from './CommandPalette'
 import {
   BadgeCheck,
   BarChart3,
+  CalendarClock,
   FileText,
   Gift,
+  Landmark,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -42,11 +44,16 @@ import { TeamView } from '../views/TeamView'
 import { TicketsView } from '../views/TicketsView'
 import { SettingsView } from '../views/SettingsView'
 import { ReportsView } from '../views/ReportsView'
+import { AutomationView } from '../views/AutomationView'
+import { ChequesView } from '../views/ChequesView'
+import { AssistantChat } from './AssistantChat'
 
 const NAV = [
   { key: 'dashboard', label: 'داشبورد', icon: LayoutDashboard },
   { key: 'customers', label: 'مشتریان', icon: Users },
   { key: 'invoices', label: 'فاکتورها', icon: FileText },
+  { key: 'cheques', label: 'چک‌ها', icon: Landmark },
+  { key: 'automation', label: 'خودکارسازی', icon: CalendarClock },
   { key: 'reports', label: 'گزارش‌ها', icon: BarChart3 },
   { key: 'wallet', label: 'کیف پول', icon: Wallet },
   { key: 'subscription', label: 'اشتراک', icon: BadgeCheck },
@@ -229,7 +236,9 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
             {view === 'dashboard' ? <DashboardView me={me} onNavigate={(v) => go(v)} /> : null}
             {view === 'customers' ? <CustomersView focusCustomerId={focus?.type === 'customer' ? focus.id : null} onFocusConsumed={() => setFocus(null)} /> : null}
             {view === 'invoices' ? <InvoicesView me={me} onRefreshMe={onRefreshMe} focusInvoiceId={focus?.type === 'invoice' ? focus.id : null} onFocusConsumed={() => setFocus(null)} /> : null}
-            {view === 'reports' ? <ReportsView /> : null}
+            {view === 'cheques' ? <ChequesView me={me} /> : null}
+            {view === 'automation' ? <AutomationView me={me} /> : null}
+            {view === 'reports' ? <ReportsView me={me} /> : null}
             {view === 'wallet' ? <WalletView me={me} onRefreshMe={onRefreshMe} /> : null}
             {view === 'subscription' ? <SubscriptionView me={me} onRefreshMe={onRefreshMe} onNavigate={(v) => go(v)} /> : null}
             {view === 'affiliate' ? <AffiliateView /> : null}
@@ -239,7 +248,7 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
           </div>
 
           <footer className="mt-auto border-t bg-background/60 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground backdrop-blur dark:bg-card/40">
-            کارا — پلتفرم اداره مجازی کسب‌وکار (نسخه ۴.۰) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
+            کارا — پلتفرم اداره مجازی کسب‌وکار (نسخه ۵.۰) · پیامک، درگاه و مؤدیان در این محیط شبیه‌سازی شده‌اند
           </footer>
         </main>
       </div>
@@ -252,6 +261,9 @@ export function AppShell({ me, onRefreshMe, onLogout }: { me: Me; onRefreshMe: (
         onOpenRecord={openRecord}
         onLogout={onLogout}
       />
+
+      {/* دستیار مکالمه‌ای — دکمه شناور (دلتا ۵.۰-۶) */}
+      <AssistantChat />
     </div>
   )
 }

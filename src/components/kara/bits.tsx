@@ -28,6 +28,13 @@ const TONE: Record<string, string> = {
   CANCELED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
   DRAFT: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
   CLOSED: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
+  // دلتا ۵.۰ — چک‌ها، هزینه‌ها و برنامه‌های تکراری
+  IN_HAND: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  CLEARED: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+  BOUNCED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  QUOTA_EXCEEDED: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30',
+  ENDED: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30',
+  ERROR: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30',
 }
 
 const DOT_TONE: Record<string, string> = {
@@ -47,6 +54,12 @@ const DOT_TONE: Record<string, string> = {
   CANCELED: 'bg-rose-500',
   DRAFT: 'bg-zinc-400',
   CLOSED: 'bg-zinc-400',
+  IN_HAND: 'bg-amber-500',
+  CLEARED: 'bg-emerald-500',
+  BOUNCED: 'bg-rose-500',
+  QUOTA_EXCEEDED: 'bg-amber-500',
+  ENDED: 'bg-zinc-400',
+  ERROR: 'bg-rose-500',
 }
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
