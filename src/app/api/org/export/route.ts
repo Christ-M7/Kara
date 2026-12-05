@@ -8,13 +8,16 @@ import { logAudit } from '@/lib/audit'
 export async function GET(req: NextRequest) {
   return handle(async () => {
     const { org, user } = await requireOrgContext(req, 'OWNER', 'ADMIN')
-    const [members, customers, invoices, wallet, txns, subscriptions] = await Promise.all([
+    const [members, customers, invoices, wallet, txns, subscriptions, expenses, cheques] = await Promise.all([
       db.orgMember.findMany({ where: { orgId: org.id }, include: { user: { select: { phone: true, name: true } } } }),
       db.customer.findMany({ where: { orgId: org.id } }),
       db.invoice.findMany({ where: { orgId: org.id }, include: { items: true, payments: true } }),
       db.wallet.findUnique({ where: { orgId: org.id } }),
       db.txn.findMany({ where: { orgId: org.id } }),
       db.subscription.findMany({ where: { orgId: org.id }, include: { planVersion: { include: { plan: true } } } }),
+      // دلتا ۵.۰-۷: هزینه‌ها و چک‌ها در پشتیبان — بازیابی کامل (دلتا ۵.۰-۷ در org/import)
+      db.expense.findMany({ where: { orgId: org.id } }),
+      db.cheque.findMany({ where: { orgId: org.id } }),
     ])
 
     const data = {
@@ -26,6 +29,8 @@ export async function GET(req: NextRequest) {
       wallet,
       txns,
       subscriptions,
+      expenses,
+      cheques,
     }
 
     await logAudit({

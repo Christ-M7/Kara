@@ -9,6 +9,8 @@ import { requireOrgContext } from '@/lib/auth'
   برای هر گروه حداکثر ۵ نتیجه؛ کوئری حداقل ۲ نویسه برای جلوگیری از دام نتایج.
   شماره با جستجوی contains پیدا می‌شود؛ ارقام فارسی/عربی قبل از پرس‌وجو نرمال‌سازی می‌شوند.
   جستجوی شماره فاکتور فقط وقتی فعال است که عبارت کاملاً عددی باشد.
+  دلتا ۵.۰-ب: پرس‌وجوی عددی، مبلغ کل فاکتور را هم جستجو می‌کند (contains روی ارقام —
+  ۴۹۵۰ فاکتور ۴٬۹۵۰٬۰۰۰ تومانی را پیدا می‌کند) با اسکن درون‌حافظه‌ای ۱۰۰ فاکتور اخیر.
 */
 
 // نرمال‌سازی ارقام فارسی/عربی به لاتین (برای جستجوی شماره)
@@ -50,7 +52,14 @@ export async function GET(req: NextRequest) {
     }
 
     // سه پرس‌وجوی موازی — هر یک محدود به سازمان کاربر
-    const [customers, invoices, tickets] = await Promise.all([
+    const invoiceSelect = {
+      id: true,
+      number: true,
+      status: true,
+      total: true,
+      customer: { select: { name: true } },
+    } as const
+    const [customers, invoices, tickets, amountScan] = await Promise.all([
       db.customer.findMany({
         where: {
           orgId: org.id,
@@ -71,7 +80,7 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { createdAt: 'desc' },
         take: GROUP_LIMIT,
-        select: { id: true, number: true, status: true, total: true, customer: { select: { name: true } } },
+        select: invoiceSelect,
       }),
       db.ticket.findMany({
         where: { orgId: org.id, subject: { contains: q } },
@@ -79,7 +88,24 @@ export async function GET(req: NextRequest) {
         take: GROUP_LIMIT,
         select: { id: true, subject: true, status: true, priority: true },
       }),
+      // دلتا ۵.۰-ب: اسکن مبلغ فاکتور برای پرس‌وجوی عددی — ۱۰۰ رکورد اخیر درون‌حافظه
+      asNumber !== null
+        ? db.invoice.findMany({
+            where: { orgId: org.id },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+            select: invoiceSelect,
+          })
+        : Promise.resolve([] as Awaited<ReturnType<typeof db.invoice.findMany>>),
     ])
+
+    // ادغام نتایج مبلغ با نتایج شماره/نام — بدون تکرار، سقف GROUP_LIMIT
+    const mergedInvoices = [...invoices]
+    for (const inv of amountScan) {
+      if (mergedInvoices.length >= GROUP_LIMIT) break
+      if (mergedInvoices.some((m) => m.id === inv.id)) continue
+      if (String(inv.total).includes(q)) mergedInvoices.push(inv)
+    }
 
     const results: SearchResult[] = [
       ...customers.map((c) => ({
@@ -88,7 +114,7 @@ export async function GET(req: NextRequest) {
         title: c.name,
         subtitle: c.phone ?? c.email ?? 'مشتری',
       })),
-      ...invoices.map((inv) => ({
+      ...mergedInvoices.map((inv) => ({
         type: 'invoice' as const,
         id: inv.id,
         title: inv.number ? `فاکتور شماره ${inv.number.toLocaleString('fa-IR')}` : 'فاکتور پیش‌نویس',

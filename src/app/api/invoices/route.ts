@@ -8,7 +8,13 @@ import { logAudit, logEvent } from '@/lib/audit'
 
 const INVOICE_ROLES = ['OWNER', 'ADMIN', 'OPERATOR', 'ACCOUNTANT']
 
-type ItemInput = { description?: string; quantity?: number | string; unitPrice?: number | string }
+type ItemInput = {
+  description?: string
+  quantity?: number | string
+  unitPrice?: number | string
+  discount?: number | string // دلتا ۵.۰-۲: تخفیف خطی درصدی
+  unit?: string // دلتا ۵.۰-۲: واحد شمارش
+}
 
 export async function GET(req: NextRequest) {
   return handle(async () => {
@@ -62,7 +68,15 @@ export async function POST(req: NextRequest) {
       if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 5e12) {
         throw new ApiError('قیمت واحد نامعتبر است', 400, 'BAD_ITEMS')
       }
-      return { description, quantity, unitPrice, total: quantity * unitPrice }
+      // دلتا ۵.۰-۲: تخفیف درصدی اختیاری — رشته فارسی/خالی هم پذیرفته می‌شود
+      const discount = it.discount === undefined || it.discount === null || it.discount === '' ? 0 : Number(it.discount)
+      if (!Number.isInteger(discount) || discount < 0 || discount > 100) {
+        throw new ApiError('تخفیف باید عدد صحیح بین ۰ تا ۱۰۰ باشد', 400, 'BAD_ITEMS')
+      }
+      const unit = typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim().slice(0, 30) : null
+      // قرارداد سراسری محاسبه: رند سمت سرور — round(qty × price × (1 − d/100))
+      const total = Math.round(quantity * unitPrice * (1 - discount / 100))
+      return { description, quantity, unitPrice, discount, unit, total }
     })
 
     const subtotal = items.reduce((sum, it) => sum + it.total, 0)
@@ -89,6 +103,8 @@ export async function POST(req: NextRequest) {
                 description: it.description,
                 quantity: it.quantity,
                 unitPrice: BigInt(it.unitPrice),
+                discount: it.discount,
+                unit: it.unit,
                 total: BigInt(it.total),
               })),
             },
@@ -106,7 +122,7 @@ export async function POST(req: NextRequest) {
       action: isQuote ? 'quote.create' : 'invoice.create',
       entity: 'invoice',
       entityId: invoice.id,
-      after: { customerId: customer.id, subtotal, taxRate, total, items: items.length, kind: isQuote ? 'QUOTE' : 'INVOICE', maxInvoicesPerMonth: features.maxInvoicesPerMonth },
+      after: { customerId: customer.id, subtotal, taxRate, total, items: items.length, kind: isQuote ? 'QUOTE' : 'INVOICE', maxInvoicesPerMonth: features.maxInvoicesPerMonth, hasDiscount: items.some((it) => it.discount > 0) },
     })
     await logEvent(isQuote ? 'quote_created' : 'invoice_created', org.id, user.id, { total })
 

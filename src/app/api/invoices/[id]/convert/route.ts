@@ -41,6 +41,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             description: it.description,
             quantity: it.quantity,
             unitPrice: it.unitPrice,
+            // دلتا ۵.۰-۲: تخفیف و واحد در تبدیل پیشفاکتور حفظ می‌شوند
+            discount: it.discount,
+            unit: it.unit,
             total: it.total,
           })),
         },
