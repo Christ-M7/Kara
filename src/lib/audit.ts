@@ -70,7 +70,7 @@ export async function logAudit(entry: {
 // محاسبه هش یک رکورد ممیز — قرارداد سرنده‌ای شده با جداکننده '|'
 // ترتیب فیلدها قراردادی و نسخه‌دار است؛ تغییر ترتیب یعنی نسخه جدید زنجیره.
 // id رکورد عمداً در hash نیست (درج اتمی بدون id ممکن می‌شود) —
-// بازپروری (audit-rebuild.ts) و verify از همین قرارداد مشترک استفاده می‌کنند.
+// بازپروری (audit-backfill.ts) و verify از همین قرارداد مشترک استفاده می‌کنند.
 export function computeHash(f: {
   prevHash: string | null
   createdAt: Date
