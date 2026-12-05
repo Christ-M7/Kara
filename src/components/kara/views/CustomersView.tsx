@@ -19,10 +19,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { api, ApiClientError } from '@/lib/client/api'
-import { type Customer } from '@/lib/types'
-import { formatDateFa } from '@/lib/money'
-import { Pencil, Search, Trash2, UserPlus, Users } from 'lucide-react'
-import { EmptyState, GradientIcon, Loading, PageHeader, SubmitButton } from '../bits'
+import { type Customer, type CustomerStatement } from '@/lib/types'
+import { formatToman, formatDateFa } from '@/lib/money'
+import { FileText, Pencil, Printer, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { EmptyState, GradientIcon, Loading, Money, PageHeader, StatusBadge, SubmitButton } from '../bits'
+import { INVOICE_STATUS } from '@/lib/labels'
 
 // CRM پایه — جستجو، ثبت، ویرایش، حذف نرم
 // دلتا ۳.۰-۱: پشتیبانی باز شدن مستقیم رکورد از جستجوی سراسری پالت فرمان
@@ -40,6 +41,22 @@ export function CustomersView({
   const [deleting, setDeleting] = useState<Customer | null>(null)
   const [form, setForm] = useState({ name: '', phone: '', email: '', note: '' })
   const [saving, setSaving] = useState(false)
+  // خلاصه حساب مشتری — دلتا ۴.۰-۶
+  const [statement, setStatement] = useState<CustomerStatement | null>(null)
+  const [statementLoading, setStatementLoading] = useState(false)
+
+  const openStatement = async (c: Customer) => {
+    setStatementLoading(true)
+    setStatement(null)
+    try {
+      const data = await api.get<CustomerStatement>(`/api/crm/customers/${c.id}/statement`)
+      setStatement(data)
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'دریافت خلاصه حساب ناموفق بود')
+    } finally {
+      setStatementLoading(false)
+    }
+  }
 
   const load = useCallback(async (query: string) => {
     try {
@@ -215,6 +232,9 @@ export function CustomersView({
                         <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{formatDateFa(c.createdAt)}</TableCell>
                         <TableCell>
                           <div className="flex gap-1">
+                            <Button variant="ghost" size="icon" onClick={() => void openStatement(c)} aria-label={`خلاصه حساب ${c.name}`}>
+                              <FileText className="h-4 w-4" />
+                            </Button>
                             <Button variant="ghost" size="icon" onClick={() => openEdit(c)} aria-label={`ویرایش ${c.name}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
@@ -284,6 +304,80 @@ export function CustomersView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* خلاصه حساب مشتری — دلتا ۴.۰-۶ */}
+      <Dialog open={statement !== null || statementLoading} onOpenChange={(open) => !open && setStatement(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto scroll-slim sm:max-w-2xl">
+          {statementLoading || !statement ? (
+            <>
+              <DialogTitle className="sr-only">در حال دریافت خلاصه حساب</DialogTitle>
+              <DialogDescription className="sr-only">لطفاً چند لحظه صبر کنید.</DialogDescription>
+              <Loading label="در حال دریافت خلاصه حساب..." />
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>خلاصه حساب — {statement.customer.name}</DialogTitle>
+                <DialogDescription>
+                  {statement.customer.phone ? `تلفن: ${statement.customer.phone} · ` : ''}
+                  {statement.summary.invoicesCount.toLocaleString('fa-IR')} فاکتور · {statement.summary.paymentsCount.toLocaleString('fa-IR')} پرداخت
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border p-3">
+                  <p className="text-[11px] text-muted-foreground">مانده باز</p>
+                  <p className="mt-1 text-sm font-extrabold text-rose-600 dark:text-rose-400">{formatToman(statement.summary.openBalance)}</p>
+                </div>
+                <div className="rounded-xl border p-3">
+                  <p className="text-[11px] text-muted-foreground">پرداخت‌شده</p>
+                  <p className="mt-1 text-sm font-extrabold text-emerald-600 dark:text-emerald-400">{formatToman(statement.summary.paidTotal)}</p>
+                </div>
+                <div className="rounded-xl border p-3">
+                  <p className="text-[11px] text-muted-foreground">جمع فاکتورها</p>
+                  <p className="mt-1 text-sm font-extrabold">{formatToman(statement.summary.invoicedTotal)}</p>
+                </div>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto scroll-slim rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="text-start text-muted-foreground text-xs">فاکتور</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">وضعیت</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">مبلغ کل</TableHead>
+                      <TableHead className="hidden text-start text-muted-foreground text-xs md:table-cell">تاریخ</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {statement.invoices.map((inv) => (
+                      <TableRow key={inv.id} className="hover:bg-muted/40">
+                        <TableCell className="font-medium">{inv.number ? inv.number.toLocaleString('fa-IR') : '—'}</TableCell>
+                        <TableCell>
+                          <StatusBadge status={inv.status} label={INVOICE_STATUS[inv.status] ?? inv.status} />
+                        </TableCell>
+                        <TableCell>
+                          <Money value={inv.total} />
+                        </TableCell>
+                        <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
+                          {formatDateFa(inv.issueDate ?? inv.createdAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => window.print()}>
+                  <Printer className="me-2 h-4 w-4" />
+                  چاپ
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
