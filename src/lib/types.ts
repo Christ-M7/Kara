@@ -37,7 +37,7 @@ export type Customer = {
   createdAt: string
 }
 
-export type InvoiceItem = { id: string; description: string; quantity: number; unitPrice: number; total: number }
+export type InvoiceItem = { id: string; description: string; quantity: number; unitPrice: number; discount?: number; unit?: string | null; total: number }
 
 export type Invoice = {
   id: string
@@ -260,4 +260,95 @@ export type CustomerStatement = {
   invoices: { id: string; number: number | null; status: string; subtotal: number; taxRate: number; taxAmount: number; total: number; issueDate: string | null; dueDate: string | null; paidAt: string | null; createdAt: string }[]
   payments: { id: string; invoiceId: string; method: string; amount: number; paidAt: string }[]
   summary: { openBalance: number; paidTotal: number; invoicedTotal: number; invoicesCount: number; paymentsCount: number }
+}
+
+// ─── دلتا ۵.۰: اتوماسیون و مدیریت نقدینگی ───
+
+// فاکتور تکراری — items پس از جداسازی JSON در کلاینت
+export type Recurrence = {
+  id: string
+  title: string
+  frequency: string
+  dayKey: number
+  autoIssue: boolean
+  active: boolean
+  paused: boolean
+  nextRunAt: string
+  endDate: string | null
+  lastRunAt: string | null
+  lastStatus: string | null
+  runCount: number
+  items: { description: string; quantity: number; unitPrice: number; discount?: number; unit?: string | null; total?: number }[]
+  subtotal: number
+  customer: { id: string; name: string }
+  createdAt: string
+}
+
+export type RecurrenceRunResult = { processed: number; createdInvoiceIds: string[]; skipped: number; errors: number }
+
+export type Expense = {
+  id: string
+  title: string
+  category: string
+  amount: number
+  spentAt: string
+  note: string | null
+  createdAt: string
+}
+
+export type ExpensesResponse = { expenses: Expense[]; totalSum: number; count: number }
+
+export type VatReport = {
+  month: string
+  label: string
+  rows: { id: string; number: number | null; status: string; customerName: string; issueDate: string | null; subtotal: number; taxRate: number; taxAmount: number; total: number; moadianRef: string | null }[]
+  summary: { invoicesCount: number; subtotalSum: number; discountSum: number; taxSum: number; totalSum: number }
+}
+
+export type PnlReport = {
+  month: string
+  label: string
+  summary: { revenue: number; expenses: number; profit: number; marginPct: number | null }
+  categories: { category: string; amount: number }[]
+  series: { key: string; label: string; revenue: number; expenses: number; profit: number }[]
+}
+
+export type Cheque = {
+  id: string
+  direction: string
+  partyName: string
+  customerId: string | null
+  amount: number
+  bankName: string
+  chequeNo: string
+  dueDate: string
+  status: string
+  note: string | null
+  createdAt: string
+  updatedAt: string
+  customer?: { id: string; name: string } | null
+}
+
+export type ChequesResponse = {
+  cheques: Cheque[]
+  summary: {
+    inHandTotal: number
+    inHandCount: number
+    receivedInHandTotal: number
+    receivedInHandCount: number
+    issuedInHandTotal: number
+    issuedInHandCount: number
+    dueIn30Total: number
+    dueIn30Count: number
+    bouncedTotal: number
+    bouncedCount: number
+  }
+}
+
+export type AssistantChatResponse = { reply: string; source: 'ai' | 'heuristic' }
+
+export type OrgImportResult = {
+  orgId: string
+  orgName: string
+  counts: { customers: number; invoices: number; items: number; payments: number; expenses: number; cheques: number }
 }
