@@ -17,16 +17,16 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api, ApiClientError } from '@/lib/client/api'
+import { api, ApiClientError, authedFetch } from '@/lib/client/api'
 import { calcTax, formatDateFa, formatToman, parseAmount } from '@/lib/money'
 import { INVOICE_STATUS } from '@/lib/labels'
-import { type Customer, type Invoice, type Me } from '@/lib/types'
+import { type CatalogItem, type Customer, type Invoice, type Me } from '@/lib/types'
 import { type LucideIcon } from 'lucide-react'
-import { CircleCheck, FileCheck2, FilePlus, FileText, Plus, Printer, Search, Send, Trash2 } from 'lucide-react'
+import { BellRing, CircleCheck, Copy, Download, FileCheck2, FilePlus, FileText, Link2, Link2Off, Plus, Printer, Repeat, Search, Send, Trash2, UtensilsCrossed } from 'lucide-react'
 import { EmptyState, GradientIcon, Loading, Money, PageHeader, StatusBadge, SubmitButton } from '../bits'
 import { InvoicePrint } from '../InvoicePrint'
 
-type ItemRow = { description: string; quantity: string; unitPrice: string }
+type ItemRow = { description: string; quantity: string; unitPrice: string; discount: string; unit: string }
 
 const EDIT_INVOICE_ROLES = ['OWNER', 'ADMIN', 'OPERATOR', 'ACCOUNTANT']
 const PAY_INVOICE_ROLES = ['OWNER', 'ADMIN', 'ACCOUNTANT']
@@ -79,10 +79,13 @@ export function InvoicesView({
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [q, setQ] = useState('')
   const [newOpen, setNewOpen] = useState(false)
+  const [newOpenKind, setNewOpenKind] = useState<'INVOICE' | 'QUOTE'>('INVOICE')
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [printInvoice, setPrintInvoice] = useState<Invoice | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [lastPayLink, setLastPayLink] = useState<string | null>(null)
 
   const canEdit = EDIT_INVOICE_ROLES.includes(me.org?.role ?? '')
   const canPay = PAY_INVOICE_ROLES.includes(me.org?.role ?? '')
@@ -187,6 +190,92 @@ export function InvoicesView({
     }
   }
 
+  // کپی فاکتور به پیش‌نویس جدید — پس از موفقیت، لیست تازه می‌شود
+  const duplicateInvoice = async (inv: Invoice) => {
+    setActionLoading(`dup-${inv.id}`)
+    try {
+      await api.post(`/api/invoices/${inv.id}/duplicate`)
+      toast.success('پیش‌نویس کپی فاکتور ساخته شد — پس از صدور، مالیات با نرخ روز محاسبه می‌شود')
+      await load()
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // تبدیل پیشفاکتور به فاکتور (دلتا ۴.۰-۱) — ساخت پیش‌نویس جدید از پیشفاکتور
+  const convertQuote = async (inv: Invoice) => {
+    setActionLoading(`conv-${inv.id}`)
+    try {
+      await api.post(`/api/invoices/${inv.id}/convert`)
+      toast.success('پیشفاکتور به پیش‌نویس فاکتور تبدیل شد — برای شماره‌گیری، آن را صادر کنید')
+      await load()
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // لینک پرداخت عمومی (دلتا ۴.۰-۳) — ساخت/کپی/ابطال
+  const createPayLink = async (inv: Invoice) => {
+    setActionLoading(`pl-${inv.id}`)
+    try {
+      const data = await api.post<{ token: string; reused: boolean }>(`/api/invoices/${inv.id}/pay-link`)
+      const url = `${window.location.origin}/?pay=${data.token}`
+      try {
+        await navigator.clipboard.writeText(url)
+        toast.success(data.reused ? 'لینک پرداخت فعال کپی شد' : 'لینک پرداخت ساخته و در کلیپ‌بورد کپی شد')
+      } catch {
+        toast.success('لینک پرداخت آماده است')
+      }
+      setLastPayLink(url)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const revokePayLink = async (inv: Invoice) => {
+    setActionLoading(`plr-${inv.id}`)
+    try {
+      await api.del(`/api/invoices/${inv.id}/pay-link`)
+      toast.success('لینک پرداخت باطل شد — لینک‌های قبلی دیگر کار نمی‌کنند')
+      setLastPayLink(null)
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // خروجی CSV فاکتورها — دانلود با توکن احراز هویت (دلتا ۳.۵-۴)
+  const exportCsv = async () => {
+    setExporting(true)
+    try {
+      const res = await authedFetch('/api/invoices/export')
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string }
+        throw new ApiClientError(body.message ?? 'خروجی CSV ناموفق بود', res.status, null)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'kara-invoices.csv'
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('خروجی CSV فاکتورها دریافت شد')
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div>
       {/* صحنه آرورا — هاله پس‌زمینه مختص این نما */}
@@ -217,11 +306,21 @@ export function InvoicesView({
           </SelectContent>
         </Select>
         {canEdit ? (
-          <Button onClick={() => setNewOpen(true)}>
+          <Button onClick={() => { setNewOpenKind('QUOTE'); setNewOpen(true) }} variant="outline">
+            <FilePlus className="me-2 h-4 w-4" />
+            پیشفاکتور جدید
+          </Button>
+        ) : null}
+        {canEdit ? (
+          <Button onClick={() => { setNewOpenKind('INVOICE'); setNewOpen(true) }}>
             <FilePlus className="me-2 h-4 w-4" />
             فاکتور جدید
           </Button>
         ) : null}
+        <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting} aria-label="خروجی CSV فاکتورها">
+          <Download className="me-2 h-4 w-4" />
+          خروجی CSV
+        </Button>
       </PageHeader>
 
       {invoices === null ? (
@@ -303,6 +402,7 @@ export function InvoicesView({
       {newOpen ? (
         <NewInvoiceDialog
           taxRate={taxRate}
+          initialKind={newOpenKind}
           onClose={() => setNewOpen(false)}
           onCreated={async () => {
             setNewOpen(false)
@@ -318,7 +418,7 @@ export function InvoicesView({
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  فاکتور {detail.number ? detail.number.toLocaleString('fa-IR') : 'پیش‌نویس'}
+                  {detail.status === 'QUOTE' ? 'پیشفاکتور' : 'فاکتور'} {detail.number ? detail.number.toLocaleString('fa-IR') : detail.status === 'QUOTE' ? '—' : 'پیش‌نویس'}
                   <StatusBadge status={detail.status} label={INVOICE_STATUS[detail.status]} />
                 </DialogTitle>
                 <DialogDescription>
@@ -335,15 +435,20 @@ export function InvoicesView({
                       <TableHead className="text-start text-muted-foreground text-xs">شرح</TableHead>
                       <TableHead className="text-start text-muted-foreground text-xs">تعداد</TableHead>
                       <TableHead className="text-start text-muted-foreground text-xs">قیمت واحد</TableHead>
+                      <TableHead className="text-start text-muted-foreground text-xs">تخفیف</TableHead>
                       <TableHead className="text-start text-muted-foreground text-xs">جمع</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {detail.items.map((it) => (
                       <TableRow key={it.id} className="hover:bg-muted/40">
-                        <TableCell>{it.description}</TableCell>
+                        <TableCell>
+                          {it.description}
+                          {it.unit ? <span className="ms-1 text-[11px] text-muted-foreground">({it.unit})</span> : null}
+                        </TableCell>
                         <TableCell>{it.quantity.toLocaleString('fa-IR')}</TableCell>
                         <TableCell>{formatToman(it.unitPrice)}</TableCell>
+                        <TableCell>{it.discount ? `${it.discount.toLocaleString('fa-IR')}٪` : '—'}</TableCell>
                         <TableCell>{formatToman(it.total)}</TableCell>
                       </TableRow>
                     ))}
@@ -379,6 +484,12 @@ export function InvoicesView({
                 </div>
               ) : null}
 
+              {canEdit && (detail.status === 'ISSUED' || detail.status === 'SENT') && lastPayLink ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs" dir="ltr">
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">لینک پرداخت فعال:</span>
+                  <span className="ms-1 break-all select-all">{lastPayLink}</span>
+                </div>
+              ) : null}
               <DialogFooter className="flex flex-wrap gap-2">
                 {canEdit && detail.status === 'DRAFT' ? (
                   <SubmitButton onClick={() => action(`/api/invoices/${detail.id}/issue`, 'فاکتور صادر شد')} loading={actionLoading === `/api/invoices/${detail.id}/issue`}>
@@ -403,6 +514,53 @@ export function InvoicesView({
                     ثبت پرداخت مشتری
                   </SubmitButton>
                 ) : null}
+                {canEdit && (detail.status === 'ISSUED' || detail.status === 'SENT') ? (
+                  <SubmitButton
+                    onClick={() => action(`/api/invoices/${detail.id}/remind`, 'یادآوری پرداخت ثبت شد')}
+                    loading={actionLoading === `/api/invoices/${detail.id}/remind`}
+                  >
+                    <BellRing className="me-2 h-4 w-4" />
+                    یادآوری پرداخت
+                  </SubmitButton>
+                ) : null}
+                {canEdit ? (
+                  <SubmitButton
+                    onClick={() => duplicateInvoice(detail)}
+                    loading={actionLoading === `dup-${detail.id}`}
+                  >
+                    <Copy className="me-2 h-4 w-4" />
+                    کپی فاکتور
+                  </SubmitButton>
+                ) : null}
+                {canEdit && detail.status === 'QUOTE' ? (
+                  <SubmitButton
+                    onClick={() => convertQuote(detail)}
+                    loading={actionLoading === `conv-${detail.id}`}
+                  >
+                    <Repeat className="me-2 h-4 w-4" />
+                    تبدیل به فاکتور
+                  </SubmitButton>
+                ) : null}
+                {canEdit && (detail.status === 'ISSUED' || detail.status === 'SENT') ? (
+                  <SubmitButton
+                    onClick={() => createPayLink(detail)}
+                    loading={actionLoading === `pl-${detail.id}`}
+                  >
+                    <Link2 className="me-2 h-4 w-4" />
+                    لینک پرداخت
+                  </SubmitButton>
+                ) : null}
+                {canEdit && (detail.status === 'ISSUED' || detail.status === 'SENT') && detail.hasActivePayLink ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => revokePayLink(detail)}
+                    disabled={actionLoading === `plr-${detail.id}`}
+                    aria-label="ابطال لینک پرداخت"
+                  >
+                    <Link2Off className="me-2 h-4 w-4 text-rose-600 dark:text-rose-400" />
+                    ابطال لینک
+                  </Button>
+                ) : null}
                 {/* چاپ/PDF — برای همه نقش‌ها حتی VIEWER (دلتا ۳.۰-۲) */}
                 <Button variant="outline" onClick={() => setPrintInvoice(detail)}>
                   <Printer className="me-2 h-4 w-4" />
@@ -414,6 +572,7 @@ export function InvoicesView({
             <>
               {/* در حالت لودینگ عنوان دیالوگ باید برای خواننده صفحه موجود باشد (دسترس‌پذیری) */}
               <DialogTitle className="sr-only">در حال دریافت جزئیات فاکتور</DialogTitle>
+              <DialogDescription className="sr-only">لطفاً چند لحظه صبر کنید.</DialogDescription>
               <Loading label="در حال دریافت جزئیات فاکتور..." />
             </>
           )}
@@ -428,38 +587,54 @@ function NewInvoiceDialog({
   taxRate,
   onClose,
   onCreated,
+  initialKind = 'INVOICE',
 }: {
   taxRate: number
   onClose: () => void
   onCreated: () => Promise<void>
+  initialKind?: 'INVOICE' | 'QUOTE'
 }) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [customerId, setCustomerId] = useState<string>('')
   const [quickName, setQuickName] = useState('')
   const [quickPhone, setQuickPhone] = useState('')
-  const [items, setItems] = useState<ItemRow[]>([{ description: '', quantity: '1', unitPrice: '' }])
+  const [items, setItems] = useState<ItemRow[]>([{ description: '', quantity: '1', unitPrice: '', discount: '0', unit: '' }])
   const [saving, setSaving] = useState(false)
+  const [kind, setKind] = useState<'INVOICE' | 'QUOTE'>(initialKind)
+  const [catalog, setCatalog] = useState<CatalogItem[]>([])
 
   useEffect(() => {
     api
       .get<{ customers: Customer[] }>('/api/crm/customers')
       .then((d) => setCustomers(d.customers))
       .catch(() => setCustomers([]))
+    // کاتالوگ خدمات — دلتا ۴.۰-۲
+    api
+      .get<{ items: CatalogItem[] }>('/api/catalog')
+      .then((d) => setCatalog(d.items))
+      .catch(() => setCatalog([]))
   }, [])
 
   const totals = useMemo(() => {
     let subtotal = 0
+    let discount = 0
     let valid = items.length > 0
     for (const it of items) {
       const qty = Number(it.quantity)
       const price = parseAmount(it.unitPrice)
-      if (!it.description.trim() || !Number.isInteger(qty) || qty < 1 || price === null) {
+      const discRaw = it.discount.trim() === '' ? 0 : Number(it.discount)
+      const disc = Number.isInteger(discRaw) && discRaw >= 0 && discRaw <= 100 ? discRaw : -1
+      if (!it.description.trim() || !Number.isInteger(qty) || qty < 1 || price === null || disc < 0) {
         valid = false
         continue
       }
-      subtotal += qty * price
+      // قرارداد سراسری: round(qty × price × (1 − d/100)) — هم‌خوان با سرور
+      const gross = qty * price
+      const net = Math.round(gross * (1 - disc / 100))
+      subtotal += net
+      discount += gross - net
     }
-    return { subtotal, ...calcTax(subtotal, taxRate), valid }
+    return { subtotal, discount, ...calcTax(subtotal, taxRate), valid }
   }, [items, taxRate])
 
   const submit = async () => {
@@ -477,10 +652,20 @@ function NewInvoiceDialog({
       }
       const payload = {
         customerId: targetCustomerId,
-        items: items.map((it) => ({ description: it.description, quantity: Number(it.quantity), unitPrice: parseAmount(it.unitPrice) })),
+        items: items
+          .filter((it) => it.description.trim())
+          .map((it) => ({
+            description: it.description,
+            quantity: Number(it.quantity),
+            unitPrice: parseAmount(it.unitPrice),
+            // دلتا ۵.۰-۲: تخفیف درصدی و واحد — رشته خالی یعنی بدون تخفیف
+            discount: it.discount.trim() === '' ? 0 : Number(it.discount),
+            ...(it.unit.trim() ? { unit: it.unit.trim() } : {}),
+          })),
+        ...(kind === 'QUOTE' ? { kind: 'QUOTE' as const } : {}),
       }
       await api.post<{ invoice: Invoice }>('/api/invoices', payload)
-      toast.success('پیش‌نویس فاکتور ساخته شد — برای شماره‌گیری، آن را صادر کنید')
+      toast.success(kind === 'QUOTE' ? 'پیشفاکتور ساخته شد — پس از پذیرش مشتری، آن را به فاکتور تبدیل کنید' : 'پیش‌نویس فاکتور ساخته شد — برای شماره‌گیری، آن را صادر کنید')
       await onCreated()
     } catch (e) {
       toast.error(e instanceof ApiClientError ? e.message : 'خطای ارتباط با سرور')
@@ -493,13 +678,74 @@ function NewInvoiceDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto scroll-slim sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>فاکتور جدید</DialogTitle>
+          <DialogTitle>{kind === 'QUOTE' ? 'پیشفاکتور جدید' : 'فاکتور جدید'}</DialogTitle>
           <DialogDescription>
-            نرخ مالیات بر ارزش افزوده {taxRate.toLocaleString('fa-IR')}٪ به‌صورت خودکار از پیکربندی سامانه اعمال می‌شود.
+            {kind === 'QUOTE'
+              ? 'پیشفاکتور از سقف فاکتور ماه مستثناست و شماره نمی‌گیرد؛ پس از پذیرش مشتری، آن را به فاکتور تبدیل کنید.'
+              : 'نرخ مالیات بر ارزش افزوده ' + taxRate.toLocaleString('fa-IR') + '٪ به‌صورت خودکار از پیکربندی سامانه اعمال می‌شود.'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
+          {/* انتخاب نوع سند — فاکتور یا پیشفاکتور (دلتا ۴.۰-۱) */}
+          <div className="flex gap-2 rounded-xl border p-1.5" role="tablist" aria-label="نوع سند">
+            {([
+              { key: 'INVOICE', label: 'فاکتور' },
+              { key: 'QUOTE', label: 'پیشفاکتور' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                role="tab"
+                aria-selected={kind === opt.key}
+                onClick={() => setKind(opt.key)}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${
+                  kind === opt.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* انتخاب از کاتالوگ خدمات (دلتا ۴.۰-۲) */}
+          {catalog.length > 0 ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="catalogPick">افزودن از کاتالوگ خدمات</Label>
+              <Select
+                value=""
+                onValueChange={(val) => {
+                  const item = catalog.find((c) => c.id === val)
+                  if (!item) return
+                  const emptyIdx = items.findIndex((it) => !it.description.trim() && !it.unitPrice)
+                  const row: ItemRow = { description: item.title, quantity: '1', unitPrice: String(item.unitPrice), discount: '0', unit: '' }
+                  if (emptyIdx >= 0) {
+                    const next = [...items]
+                    next[emptyIdx] = row
+                    setItems(next)
+                  } else {
+                    setItems([...items, row])
+                  }
+                  toast.success(`«${item.title}» به اقلام اضافه شد`)
+                }}
+              >
+                <SelectTrigger id="catalogPick" aria-label="انتخاب از کاتالوگ">
+                  <SelectValue placeholder="یک قلم از کاتالوگ انتخاب کنید..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {catalog.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.title} — {formatToman(c.unitPrice)} تومان
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                اقلام ذخیره‌شده سازمان برای پرکردن سریع فاکتور؛ بعد از افزودن، تعداد و قیمت قابل ویرایش است.
+              </p>
+            </div>
+          ) : null}
+
           {customers.length > 0 ? (
             <div className="space-y-1.5">
               <Label>مشتری</Label>
@@ -536,7 +782,7 @@ function NewInvoiceDialog({
             {items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-12 gap-2">
                 <Input
-                  className="col-span-12 sm:col-span-6"
+                  className="col-span-12 sm:col-span-5"
                   placeholder="شرح کالا یا خدمات"
                   value={item.description}
                   onChange={(e) => {
@@ -546,7 +792,7 @@ function NewInvoiceDialog({
                   }}
                 />
                 <Input
-                  className="col-span-4 sm:col-span-2"
+                  className="col-span-4 sm:col-span-1"
                   dir="ltr"
                   inputMode="numeric"
                   placeholder="تعداد"
@@ -558,7 +804,7 @@ function NewInvoiceDialog({
                   }}
                 />
                 <Input
-                  className="col-span-6 sm:col-span-3"
+                  className="col-span-6 sm:col-span-2"
                   dir="ltr"
                   inputMode="numeric"
                   placeholder="قیمت واحد (تومان)"
@@ -566,6 +812,29 @@ function NewInvoiceDialog({
                   onChange={(e) => {
                     const next = [...items]
                     next[idx] = { ...next[idx], unitPrice: e.target.value }
+                    setItems(next)
+                  }}
+                />
+                {/* دلتا ۵.۰-۲: تخفیف درصدی + واحد شمارش */}
+                <Input
+                  className="col-span-4 sm:col-span-2"
+                  dir="ltr"
+                  inputMode="numeric"
+                  placeholder="٪ تخفیف"
+                  value={item.discount}
+                  onChange={(e) => {
+                    const next = [...items]
+                    next[idx] = { ...next[idx], discount: e.target.value }
+                    setItems(next)
+                  }}
+                />
+                <Input
+                  className="col-span-8 sm:col-span-1"
+                  placeholder="واحد"
+                  value={item.unit}
+                  onChange={(e) => {
+                    const next = [...items]
+                    next[idx] = { ...next[idx], unit: e.target.value }
                     setItems(next)
                   }}
                 />
@@ -584,7 +853,7 @@ function NewInvoiceDialog({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setItems([...items, { description: '', quantity: '1', unitPrice: '' }])}
+              onClick={() => setItems([...items, { description: '', quantity: '1', unitPrice: '', discount: '0', unit: '' }]}
             >
               <Plus className="me-2 h-4 w-4" />
               افزودن قلم
@@ -597,6 +866,12 @@ function NewInvoiceDialog({
               <span>جمع اقلام</span>
               <span>{formatToman(totals.subtotal)} تومان</span>
             </div>
+            {totals.discount > 0 ? (
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                <span>جمع تخفیف‌ها</span>
+                <span>− {formatToman(totals.discount)} تومان</span>
+              </div>
+            ) : null}
             <div className="flex justify-between text-muted-foreground">
               <span>مالیات ارزش افزوده ({taxRate.toLocaleString('fa-IR')}٪)</span>
               <span>{formatToman(totals.taxAmount)} تومان</span>
