@@ -30,8 +30,10 @@ import {
 } from 'recharts'
 import { type LucideIcon } from 'lucide-react'
 import {
+  CalendarClock,
   CheckCircle2,
   Circle,
+  Clock3,
   FileText,
   ListChecks,
   Loader2,
@@ -47,6 +49,27 @@ import { toast } from 'sonner'
 
 // پاسخ ترکیبی داشبورد: فیلدهای اصلی + داده نمودارها
 type DashboardResponse = DashboardData & DashboardCharts
+
+// ─── انواع پیش‌بینی جریان نقدی و گزارش سنی مطالبات (دلتا ۳.۵) ───
+type ForecastResponse = {
+  metrics: {
+    paidRevenue30d: number
+    runRate30: number
+    avgDaysToPay: number | null
+    receivablesTotal: number
+    receivablesCount: number
+    overdueTotal: number
+    overdueCount: number
+  }
+  scenarios: { horizon: number; pessimistic: number; expected: number; optimistic: number }[]
+  narrative: string[]
+}
+type AgingResponse = {
+  totals: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }
+  grandTotal: number
+  invoicesCount: number
+  customers: { customerId: string; customerName: string; buckets: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }; total: number }[]
+}
 
 // ─── پالت نمودارها — برند آرورا (بنفش/فوشیا) + زمردی برای پول ───
 const CHART = { violet: '#a855f7', fuchsia: '#d946ef', emerald: '#10b981', zinc: '#a1a1aa' } as const
@@ -130,6 +153,8 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
   const [insightsLoading, setInsightsLoading] = useState(true)
   const [insightsError, setInsightsError] = useState(false)
   const [todayFa, setTodayFa] = useState('')
+  const [forecast, setForecast] = useState<ForecastResponse | null>(null)
+  const [aging, setAging] = useState<AgingResponse | null>(null)
 
   const org = me.org!
   const sub = org.subscription
@@ -158,6 +183,28 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
     setTodayFa(
       new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     )
+  }, [])
+
+  // پیش‌بینی جریان نقدی + گزارش سنی مطالبات (دلتا ۳.۵) — بارگذاری موازی
+  useEffect(() => {
+    let cancelled = false
+    api.get<ForecastResponse>('/api/dashboard/forecast')
+      .then((d) => {
+        if (!cancelled) setForecast(d)
+      })
+      .catch(() => {
+        /* کارت پیش‌بینی غیرحیاتی است — بی‌صدا خالی می‌ماند */
+      })
+    api.get<AgingResponse>('/api/reports/aging')
+      .then((d) => {
+        if (!cancelled) setAging(d)
+      })
+      .catch(() => {
+        /* کارت گزارش سنی غیرحیاتی است */
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   // دستیار هوشمند: GET در لود اول، POST برای تحلیل مجدد
@@ -368,6 +415,107 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           <div className="h-72 animate-pulse rounded-xl border bg-card lg:col-span-3" />
           <div className="h-72 animate-pulse rounded-xl border bg-card lg:col-span-2" />
+        </div>
+      ) : null}
+
+      {/* پیش‌بینی جریان نقدی + گزارش سنی مطالبات (دلتا ۳.۵) */}
+      {forecast ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <Card className="animate-fade-up lg:col-span-3">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex flex-wrap items-center gap-2.5 text-base">
+                <GradientIcon icon={CalendarClock} tone="emerald" />
+                <span>پیش‌بینی جریان نقدی ۳۰ روز آینده</span>
+                <span className="flex-1" />
+                <span className="text-xs text-muted-foreground">ورودی روزانه فعلی: {formatToman(forecast.metrics.runRate30)} تومان</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-0">
+              {/* سه سناریو — ترتیب همیشه صعودی بر اساس مدل قطعی */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {[
+                  { key: 'pessimistic', label: 'بدبینانه', tone: 'text-rose-600 dark:text-rose-400' },
+                  { key: 'expected', label: 'محتمل', tone: 'text-emerald-700 dark:text-emerald-400' },
+                  { key: 'optimistic', label: 'خوش‌بینانه', tone: 'text-fuchsia-700 dark:text-fuchsia-400' },
+                ].map((s) => {
+                  const row = forecast.scenarios.find((x) => x.horizon === 30)
+                  const value = row ? row[s.key as 'pessimistic' | 'expected' | 'optimistic'] : 0
+                  return (
+                    <div key={s.key} className="rounded-xl border p-3">
+                      <p className={`text-xs font-medium ${s.tone}`}>{s.label}</p>
+                      <p className="mt-1.5 text-lg font-extrabold">{formatToman(value)}</p>
+                      <p className="text-[11px] text-muted-foreground">تومان ورودی مورد انتظار</p>
+                    </div>
+                  )
+                })}
+              </div>
+              <ul className="mt-3 space-y-1.5">
+                {forecast.narrative.map((line, i) => (
+                  <li key={i} className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+                    {line}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[11px] text-muted-foreground">
+                <span>میانگین وصول: {forecast.metrics.avgDaysToPay !== null ? `${faNum(forecast.metrics.avgDaysToPay)} روز` : 'بدون سابقه'}</span>
+                <span>مطالبات باز: {formatToman(forecast.metrics.receivablesTotal)} تومان ({faNum(forecast.metrics.receivablesCount)} فاکتور)</span>
+                <span>معوق: {formatToman(forecast.metrics.overdueTotal)} تومان</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="animate-fade-up lg:col-span-2">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2.5 text-base">
+                <GradientIcon icon={Clock3} tone="amber" />
+                سنی مطالبات
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-0">
+              {aging ? (
+                <>
+                  <div className="space-y-2">
+                    {[
+                      { key: 'current', label: 'جاری (سررسید نداده)', color: 'bg-emerald-500' },
+                      { key: 'd1_30', label: '۱ تا ۳۰ روز معوق', color: 'bg-amber-500' },
+                      { key: 'd31_60', label: '۳۱ تا ۶۰ روز معوق', color: 'bg-orange-500' },
+                      { key: 'd61_90', label: '۶۱ تا ۹۰ روز معوق', color: 'bg-rose-400' },
+                      { key: 'd90plus', label: 'بیش از ۹۰ روز معوق', color: 'bg-rose-600' },
+                    ].map((b) => {
+                      const value = aging.totals[b.key as keyof AgingResponse['totals']]
+                      const pct = aging.grandTotal > 0 ? Math.round((value / aging.grandTotal) * 100) : 0
+                      return (
+                        <div key={b.key} className="flex items-center gap-2.5 text-xs">
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${b.color}`} aria-hidden />
+                          <span className="w-36 shrink-0 text-muted-foreground">{b.label}</span>
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div className={`h-full rounded-full ${b.color}`} style={{ width: `${pct}%` }} aria-hidden />
+                          </div>
+                          <span className="w-24 shrink-0 text-end font-medium">{formatToman(value)}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {aging.customers.length > 0 ? (
+                    <div className="mt-3 border-t pt-3">
+                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">بزرگ‌ترین مطالبات باز:</p>
+                      <div className="max-h-24 overflow-y-auto scroll-slim space-y-1">
+                        {aging.customers.slice(0, 5).map((c) => (
+                          <div key={c.customerId} className="flex items-center justify-between text-xs">
+                            <span className="truncate">{c.customerName}</span>
+                            <span className="shrink-0 font-medium">{formatToman(c.total)} تومان</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className="h-32 animate-pulse rounded-xl bg-muted" />
+              )}
+            </CardContent>
+          </Card>
         </div>
       ) : null}
 
