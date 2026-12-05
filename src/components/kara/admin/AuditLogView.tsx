@@ -13,6 +13,7 @@ import { SYSTEM_ROLES } from '@/lib/labels'
 import { type AuditLogRow } from '@/lib/types'
 import { type LucideIcon, Building2, Download, FileClock, Gift, KeyRound, Landmark, LifeBuoy, Loader2, Package, ReceiptText, ScrollText, Search, Users, Wallet } from 'lucide-react'
 import { EmptyState, Loading, PageHeader } from '../bits'
+import { ShieldCheck, ShieldX } from 'lucide-react'
 
 // کلاس هدر و ردیف جدول در زبان «آرورا»
 const TH = 'bg-muted/50 text-muted-foreground text-xs'
@@ -56,6 +57,23 @@ export function AuditLogView() {
   const [q, setQ] = useState('')
   const [actionFilter, setActionFilter] = useState('ALL')
   const [exporting, setExporting] = useState(false)
+  const [verify, setVerify] = useState<{ ok: boolean; checked: number; unguarded: number; brokenAt: string | null; brokenReason: string | null; forks: number } | null>(null)
+  const [verifying, setVerifying] = useState(false)
+
+  // راستی‌آزمایی زنجیره هش ممیز (دلتا ۳.۵-۱) — بازسازی کل تاریخچه و کشف دستکاری
+  const runVerify = useCallback(async () => {
+    setVerifying(true)
+    try {
+      const data = await api.get<{ ok: boolean; checked: number; unguarded: number; brokenAt: string | null; brokenReason: string | null; forks: number }>('/api/admin/audit/verify')
+      setVerify(data)
+      if (data.ok) toast.success(`زنجیره ممیز سالم است — ${data.checked.toLocaleString('fa-IR')} رکورد بررسی شد`)
+      else toast.error(`شکست زنجیره: ${data.brokenReason ?? 'نامشخص'} در رکورد ${data.brokenAt?.slice(0, 8) ?? '—'}`)
+    } catch (e) {
+      toast.error(e instanceof ApiClientError ? e.message : 'راستی‌آزمایی ناموفق بود')
+    } finally {
+      setVerifying(false)
+    }
+  }, [])
 
   // جستجو با debounce + گارد ترتیب؛ خطا به کاربر اعلام می‌شود نه حالت خالی گمراه‌کننده
   const seqRef = useRef(0)
@@ -136,7 +154,34 @@ export function AuditLogView() {
           {exporting ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Download className="me-2 h-4 w-4" />}
           خروجی CSV
         </Button>
+        <Button variant="outline" onClick={() => void runVerify()} disabled={verifying} aria-label="راستی‌آزمایی زنجیره ممیز">
+          {verifying ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : verify?.ok === true ? <ShieldCheck className="me-2 h-4 w-4 text-emerald-600 dark:text-emerald-400" /> : verify?.ok === false ? <ShieldX className="me-2 h-4 w-4 text-rose-600 dark:text-rose-400" /> : <ShieldCheck className="me-2 h-4 w-4" />}
+          راستی‌آزمایی زنجیره
+        </Button>
       </PageHeader>
+
+      {/* نتیجه راستی‌آزمایی — فقط پس از اجرا نمایش داده می‌شود */}
+      {verify ? (
+        <Card className={`animate-fade-up border ${verify.ok ? 'border-emerald-500/30' : 'border-rose-500/40'}`}>
+          <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-1.5 p-4 text-sm">
+            {verify.ok ? (
+              <span className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
+                <ShieldCheck className="h-4 w-4" aria-hidden />
+                زنجیره ممیز دست‌نخورده است
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 font-semibold text-rose-700 dark:text-rose-400">
+                <ShieldX className="h-4 w-4" aria-hidden />
+                شکست زنجیره — {verify.brokenReason === 'HASH_MISMATCH' ? 'مغایرت هش (دستکاری)' : verify.brokenReason === 'CHAIN_GAP' ? 'گسست زنجیره' : 'نامشخص'}
+                {verify.brokenAt ? <code className="text-xs">{verify.brokenAt.slice(0, 10)}…</code> : null}
+              </span>
+            )}
+            <span className="text-muted-foreground">رکوردهای گارددار: {verify.checked.toLocaleString('fa-IR')}</span>
+            {verify.unguarded > 0 ? <span className="text-amber-600 dark:text-amber-400">بدون هش: {verify.unguarded.toLocaleString('fa-IR')}</span> : null}
+            {verify.forks > 0 ? <span className="text-rose-600 dark:text-rose-400">انشعاب: {verify.forks.toLocaleString('fa-IR')}</span> : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {logs === null ? (
         <Loading />
