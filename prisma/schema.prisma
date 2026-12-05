@@ -53,6 +53,9 @@ model Organization {
   txns          Txn[]
   auditLogs     AuditLog[] @relation("orgLogs")
   referrals     Referral[]
+  recurrences   Recurrence[]
+  expenses      Expense[]
+  cheques       Cheque[]
 }
 
 model OrgMember {
@@ -175,10 +178,12 @@ model Customer {
   email     String?
   note      String?
   deletedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   org      Organization @relation(fields: [orgId], references: [id])
   invoices Invoice[]
+  recurrences Recurrence[]
+  cheques  Cheque[]
 
   @@index([orgId])
 }
@@ -197,7 +202,7 @@ model Invoice {
   orgId         String
   customerId    String
   number        Int? // هنگام صدور تخصیص می‌یابد
-  status        String    @default("DRAFT") // QUOTE | DRAFT | ISSUED | SENT | PAID | CANCELED
+  status        String    @default("DRAFT") // DRAFT | ISSUED | SENT | PAID | CANCELED
   issueDate     DateTime?
   dueDate       DateTime?
   subtotal      BigInt
@@ -229,7 +234,10 @@ model InvoiceItem {
   description String
   quantity    Int
   unitPrice   BigInt
-  total       BigInt
+  // دلتا ۵.۰-۲: تخفیف خطی درصدی (۰ تا ۱۰۰) و واحد شمارش قلم
+  discount    Int     @default(0) // درصد تخفیف
+  unit        String? // واحد (ساعت، عدد، متر، ...)
+  total       BigInt  // مقدار نهایی پس از تخفیف: round(qty × unitPrice × (۱ - discount/100))
 
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
@@ -412,7 +420,7 @@ model Notification {
   title     String
   body      String
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([orgId, readAt])
   @@index([userId, readAt])
@@ -449,4 +457,77 @@ model PaymentLink {
 
   @@index([orgId])
   @@index([invoiceId])
+}
+
+// ─── دلتا ۵.۰: اتوماسیون و مدیریت نقدینگی ───
+
+// فاکتور تکراری — قالب با برنامه زمانی؛ موتور زمان‌بند هر دقیقه اجراهای سررسید را پردازش می‌کند
+// items به‌صورت JSON نگهداری می‌شود (SQLite اسکلت): [{description, quantity, unitPrice, discount, unit}]
+model Recurrence {
+  id          String    @id @default(cuid())
+  orgId       String
+  customerId  String
+  title       String // برچسب نمایشی (مثلاً «اجاره دفتر»)
+  items       String
+  frequency   String // WEEKLY | MONTHLY
+  dayKey      Int // MONTHLY: روز ماه (۱ تا ۲۸)؛ WEEKLY: روز هفته (۰=شنبه تا ۶=جمعه)
+  autoIssue   Boolean   @default(true) // صادر مستقیم (ISSUED با شماره) یا پیش‌نویس
+  active      Boolean   @default(true)
+  paused      Boolean   @default(false) // توقف موقت بدون حذف
+  nextRunAt   DateTime
+  endDate     DateTime?
+  lastRunAt   DateTime?
+  lastStatus  String? // OK | QUOTA_EXCEEDED | ERROR
+  runCount    Int       @default(0)
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  customer Customer     @relation(fields: [customerId], references: [id])
+
+  @@index([orgId, active, nextRunAt])
+  @@index([nextRunAt, active, paused])
+}
+
+// هزینه‌های جاری کسب‌وکار — مبنای گزارش سود و زیان
+model Expense {
+  id          String   @id @default(cuid())
+  orgId       String
+  title       String
+  category    String // RENT | SALARY | UTILITY | MARKETING | TAX | EQUIPMENT | OTHER
+  amount      BigInt
+  spentAt     DateTime
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id])
+
+  @@index([orgId, spentAt])
+  @@index([orgId, category])
+}
+
+// چک‌های دریافتی و پرداختنی — مدیریت نقدینگی ایرانی
+// مسیر وضعیت: IN_HAND → CLEARED | BOUNCED | CANCELED (وضعیت‌های نهایی برگشت‌ناپذیرند)
+model Cheque {
+  id          String   @id @default(cuid())
+  orgId       String
+  direction   String // RECEIVED | ISSUED
+  partyName   String
+  customerId  String?
+  amount      BigInt
+  bankName    String
+  chequeNo    String
+  dueDate     DateTime
+  status      String   @default("IN_HAND") // IN_HAND | CLEARED | BOUNCED | CANCELED
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  customer Customer?    @relation(fields: [customerId], references: [id])
+
+  @@index([orgId, status, dueDate])
+  @@index([orgId, direction])
 }
