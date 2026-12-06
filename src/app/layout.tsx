@@ -11,7 +11,7 @@ import { PwaRegister } from "@/components/kara/shell/PwaRegister";
 export const metadata: Metadata = {
   title: "کارا — پلتفرم اداره مجازی کسب‌وکار",
   description:
-    "اداره مجازی کسب‌وکار کوچک با دستیار هوشمند: CRM، فاکتور با اتصال مؤدیان، کیف پول سازمانی، تحلیل هوشمند و پنل ادمین RBAC — نسخه ۳.۵",
+    "اداره مجازی کسب‌وکار کوچک با دستیار هوشمند: CRM، فاکتور با اتصال مؤدیان، کیف پول سازمانی، تحلیل هوشمند و پنل ادمین RBAC — نسخه ۴.۰",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
