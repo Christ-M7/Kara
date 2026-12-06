@@ -21,7 +21,7 @@ type Message = {
 }
 
 export default function SocketDemo() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const essages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [username, setUsername] = useState('');
   const [isUsernameSet, setIsUsernameSet] = useState(false);
