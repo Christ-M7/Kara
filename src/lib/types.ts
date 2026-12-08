@@ -423,12 +423,51 @@ export type ChartsResponse = {
   daily30: ChartDailyPoint[]
   monthly12: ChartMonthPoint[]
   statusCounts: ChartStatusPoint[]
+  statusMonthly: ChartStatusMonthlyPoint[]
   topCustomers: ChartTopCustomer[]
   expenseCategories: { category: string; amount: number }[]
   aging: ChartAging
   vat12: ChartVatPoint[]
+  pnlSeries: ChartPnlPoint[]
   forecast: { metrics: ChartForecastMetrics; scenarios: ChartForecastScenario[]; narrative: string[] }
   kpis: ChartsKpis
+}
+
+// سری ماهانه هر وضعیت — بنیان کراس‌فیلتر تعاملی (نسخه ۸.۰)
+// PAID با بنیاد paidAt هم‌سو با سری پرداخت؛ ISSUED/SENT با بنیاد صدور هم‌سو با سری صادرشده
+export type ChartStatusMonthlyPoint = {
+  status: string
+  points: { key: string; label: string; total: number }[]
+}
+
+// نقطه سود و زیان ماهانه — هم‌سو با گزارش P&L (درآمد شناخته‌شده مبنای نقدی − هزینه)
+export type ChartPnlPoint = { key: string; label: string; revenue: number; expenses: number; profit: number }
+
+// ─── چارت‌ساز هوشمند (نسخه ۸.۰) — دستور امن whitelist‌شده ───
+export type AiChartView =
+  | 'revenue_trend'
+  | 'daily_activity'
+  | 'status_mix'
+  | 'top_customers'
+  | 'expense_mix'
+  | 'aging'
+  | 'vat_trend'
+  | 'forecast'
+  | 'pnl'
+
+export type AiChartSpec = {
+  view: AiChartView
+  chartType: 'area' | 'bar' | 'line' | 'donut' | 'radial'
+  range: 6 | 12
+  title: string
+  narration: string | null
+  interpretation: string
+  source: 'ai' | 'rules'
+}
+
+export type AiChartResponse = {
+  spec: AiChartSpec
+  suggestions: string[]
 }
 
 // الحاق سری ۱۲ ماهه مالیات به پاسخ گزارش دوره‌ای VAT
