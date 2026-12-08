@@ -1,9 +1,9 @@
 'use client'
 
 /*
-  گزارش‌های سازمان — دلتا ۴.۰-۵ + دلتا ۵.۰-۳/۴
-  سه تب: تحلیلی (روند ۱۲ ماه + مشتریان برتر) · مالیات ارزش افزوده (دوره‌ای + CSV)
-  سود و زیان (درآمد − هزینه با تفکیک دسته + مدیریت هزینه‌ها).
+  گزارش‌های سازمان — دلتا ۴.۰-۵ + دلتا ۵.۰-۳/۴ + نسخه ۶.۰ (موتور بصری)
+  سه تب: تحلیلی (نمودار ترکیبی + نبض روزانه + مشتریان برتر) · مالیات ارزش افزوده
+  (نمودار ۱۲ ماهه + دوره‌ای + CSV) · سود و زیان (نمودار + حلقه دسته‌ها + جدول‌ها).
 */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -41,7 +41,7 @@ import { api, ApiClientError, authedFetch } from '@/lib/client/api'
 import { formatToman, parseAmount } from '@/lib/money'
 import { EXPENSE_CATEGORY } from '@/lib/labels'
 import { last12Months } from '@/lib/jalali'
-import { type AnalyticsResponse, type Expense, type ExpensesResponse, type Me, type PnlReport, type VatReport } from '@/lib/types'
+import { type ChartsResponse, type Expense, type ExpensesResponse, type Me, type PnlReport, type VatReport } from '@/lib/types'
 import { type LucideIcon } from 'lucide-react'
 import {
   BarChart3,
@@ -49,6 +49,7 @@ import {
   Crown,
   Download,
   Landmark,
+  LineChart,
   Percent,
   PiggyBank,
   Plus,
@@ -58,6 +59,8 @@ import {
   Wallet2,
 } from 'lucide-react'
 import { EmptyState, GradientIcon, Loading, Money, PageHeader, StatusBadge, SubmitButton } from '../bits'
+import { ChartCard } from '../charts/kit'
+import { AnalyticsComposed, TopCustomersBars, DailyActivity, ExpenseRadial, PnlComposed, VatBars } from '../charts/SmartCharts'
 
 const faNum = (v: number) => v.toLocaleString('fa-IR')
 
@@ -87,15 +90,15 @@ function MiniKpi({
   )
 }
 
-// ─── تب ۱: تحلیلی (نسخه ۴.۰ — بدون تغییر منطق) ───
+// ─── تب ۱: تحلیلی (نسخه ۶.۰ — موتور بصری هوشمند) ───
 function AnalyticsTab() {
-  const [data, setData] = useState<AnalyticsResponse | null>(null)
+  const [data, setData] = useState<ChartsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     api
-      .get<AnalyticsResponse>('/api/reports/analytics')
+      .get<ChartsResponse>('/api/reports/charts')
       .then((d) => {
         if (!cancelled) setData(d)
       })
@@ -111,8 +114,9 @@ function AnalyticsTab() {
     }
   }, [])
 
-  const months = data?.months ?? []
-  const maxMonth = Math.max(1, ...months.map((m) => Math.max(m.issuedTotal, m.paidTotal)))
+  const months = data?.monthly12 ?? []
+  const issuedTotalSum = months.reduce((a, m) => a + m.issuedTotal, 0)
+  const paidTotalSum = months.reduce((a, m) => a + m.paidTotal, 0)
 
   if (error) {
     return (
@@ -127,70 +131,31 @@ function AnalyticsTab() {
     <>
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MiniKpi icon={TrendingUp} tone="brand" label="جمع صادرشده ۱۲ ماه" delay="0ms">
-          <span className="font-extrabold">{formatToman(data.issuedTotalSum)}</span>
+          <span className="font-extrabold">{formatToman(issuedTotalSum)}</span>
           <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
         </MiniKpi>
         <MiniKpi icon={TrendingUp} tone="emerald" label="جمع پرداخت‌شده ۱۲ ماه" delay="80ms">
-          <span className="font-extrabold">{formatToman(data.paidTotalSum)}</span>
+          <span className="font-extrabold">{formatToman(paidTotalSum)}</span>
           <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
         </MiniKpi>
         <MiniKpi icon={Percent} tone="amber" label="نرخ وصول" delay="160ms">
-          <span className="font-extrabold">{data.collectionRatePct !== null ? `${faNum(data.collectionRatePct)}٪` : '—'}</span>
+          <span className="font-extrabold">{data.kpis.collectionRatePct !== null ? `${faNum(data.kpis.collectionRatePct)}٪` : '—'}</span>
         </MiniKpi>
         <MiniKpi icon={Clock3} tone="brand" label="میانگین روز وصول" delay="240ms">
-          <span className="font-extrabold">{data.avgDaysToPay !== null ? faNum(data.avgDaysToPay) : '—'}</span>
-          <span className="ms-1 text-xs font-normal text-muted-foreground">{data.avgDaysToPay !== null ? 'روز' : 'بدون سابقه'}</span>
+          <span className="font-extrabold">{data.kpis.avgDaysToPay !== null ? faNum(data.kpis.avgDaysToPay) : '—'}</span>
+          <span className="ms-1 text-xs font-normal text-muted-foreground">{data.kpis.avgDaysToPay !== null ? 'روز' : 'بدون سابقه'}</span>
         </MiniKpi>
       </div>
 
-      <Card className="animate-fade-up mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2.5 text-base">
-            <GradientIcon icon={BarChart3} tone="brand" />
-            روند ماهانه صادرشده و پرداخت‌شده (۱۲ ماه اخیر)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="max-h-96 overflow-y-auto scroll-slim">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableHead className="text-start text-xs text-muted-foreground">ماه</TableHead>
-                  <TableHead className="text-start text-xs text-muted-foreground">صادرشده</TableHead>
-                  <TableHead className="hidden text-start text-xs text-muted-foreground sm:table-cell">نوار صادرشده</TableHead>
-                  <TableHead className="text-start text-xs text-muted-foreground">پرداخت‌شده</TableHead>
-                  <TableHead className="hidden text-start text-xs text-muted-foreground sm:table-cell">نوار پرداخت‌شده</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {months.map((m) => (
-                  <TableRow key={m.key} className="hover:bg-muted/40">
-                    <TableCell className="whitespace-nowrap font-medium">{m.label}</TableCell>
-                    <TableCell>
-                      <span className="text-xs text-muted-foreground">{faNum(m.issuedCount)} فاکتور · </span>
-                      {formatToman(m.issuedTotal)}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <div className="h-2 w-full min-w-16 rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.round((m.issuedTotal / maxMonth) * 100)}%` }} aria-hidden />
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-xs text-muted-foreground">{faNum(m.paidCount)} · </span>
-                      {formatToman(m.paidTotal)}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <div className="h-2 w-full min-w-16 rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round((m.paidTotal / maxMonth) * 100)}%` }} aria-hidden />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+      {/* نمودار تحلیلی هوشمند — ستون صادرشده/پرداخت + خط نرخ وصول */}
+      <ChartCard icon={BarChart3} title="روند ماهانه و نرخ وصول (۱۲ ماه اخیر)" className="animate-fade-up mb-4">
+        <AnalyticsComposed months={months} />
+      </ChartCard>
+
+      {/* نبض روزانه — زمینه ۳۰ روزه */}
+      <ChartCard icon={LineChart} title="فعالیت ۳۰ روز اخیر" className="animate-fade-up mb-4" delay="80ms">
+        {data.daily30 ? <DailyActivity data={data.daily30} /> : null}
+      </ChartCard>
 
       <Card className="animate-fade-up">
         <CardHeader className="pb-2">
@@ -200,37 +165,9 @@ function AnalyticsTab() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 pt-0">
-          {data.topCustomers.length === 0 ? (
-            <EmptyState icon={Crown} title="هنوز پرداختی ثبت نشده" description="با تسویه فاکتورها، مشتریان برتر اینجا رتبه‌بندی می‌شوند." />
-          ) : (
-            <div className="space-y-2">
-              {data.topCustomers.map((c, i) => {
-                const max = data.topCustomers[0]?.paidTotal || 1
-                return (
-                  <div key={c.customerId} className="flex items-center gap-3 rounded-xl border p-3">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-500/15 text-sm font-bold text-amber-700 dark:text-amber-400">
-                      {faNum(i + 1)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-sm font-bold">{c.name}</span>
-                        <span className="shrink-0 text-sm font-extrabold">
-                          {formatToman(c.paidTotal)}
-                          <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.round((c.paidTotal / max) * 100)}%` }} aria-hidden />
-                      </div>
-                      <p className="mt-1 text-[11px] text-muted-foreground">{faNum(c.paidCount)} فاکتور پرداخت‌شده</p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+          <TopCustomersBars customers={data.topCustomers} />
           <p className="mt-3 px-1 text-[11px] text-muted-foreground">
-            معوق فعلی سازمان: {formatToman(data.overdueTotal)} تومان ({faNum(data.overdueCount)} فاکتور سررسید گذشته)
+            معوق فعلی سازمان: {formatToman(data.kpis.overdueTotal)} تومان ({faNum(data.kpis.unpaidCount)} فاکتور باز — {faNum(data.kpis.overdueCount)} سررسید گذشته)
           </p>
         </CardContent>
       </Card>
@@ -238,7 +175,7 @@ function AnalyticsTab() {
   )
 }
 
-// ─── تب ۲: مالیات ارزش افزوده (دلتا ۵.۰-۳) ───
+// ─── تب ۲: مالیات ارزش افزوده (دلتا ۵.۰-۳ + نمودار نسخه ۶.۰) ───
 function VatTab() {
   const months = useMemo(() => last12Months().reverse(), [])
   const [monthKey, setMonthKey] = useState<string>(months[0]?.key ?? '')
@@ -261,6 +198,16 @@ function VatTab() {
   useEffect(() => {
     if (monthKey) load(monthKey)
   }, [monthKey, load])
+
+  // کلیک روی ستون‌های نمودار مالیات → انتخاب همان دوره
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail
+      if (typeof key === 'string' && /^\d{4}-\d{2}$/.test(key)) setMonthKey(key)
+    }
+    window.addEventListener('kara:vat-month', onPick)
+    return () => window.removeEventListener('kara:vat-month', onPick)
+  }, [])
 
   const downloadCsv = async () => {
     try {
@@ -335,6 +282,13 @@ function VatTab() {
             </MiniKpi>
           </div>
 
+          {/* نمودار زمینه مالیات ۱۲ ماهه — کلیک روی ستون = انتخاب دوره */}
+          {data.series12 ? (
+            <ChartCard icon={Landmark} title="زمینه مالیات ۱۲ ماه اخیر" className="animate-fade-up mb-4">
+              <VatBars series={data.series12} selectedKey={monthKey} />
+            </ChartCard>
+          ) : null}
+
           <Card className="animate-fade-up">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2.5 text-base">
@@ -391,7 +345,7 @@ function VatTab() {
   )
 }
 
-// ─── تب ۳: سود و زیان + هزینه‌ها (دلتا ۵.۰-۴) ───
+// ─── تب ۳: سود و زیان + هزینه‌ها (دلتا ۵.۰-۴ + نمودار نسخه ۶.۰) ───
 function PnlTab({ me }: { me: Me }) {
   const canManage = ['OWNER', 'ADMIN', 'ACCOUNTANT', 'OPERATOR'].includes(me.org?.role ?? '')
   const canDelete = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(me.org?.role ?? '')
@@ -478,7 +432,6 @@ function PnlTab({ me }: { me: Me }) {
   }
 
   const selected = months.find((m) => m.key === monthKey)
-  const maxSeries = Math.max(1, ...(pnl?.series ?? []).map((s) => Math.max(s.revenue, s.expenses)))
 
   return (
     <>
@@ -528,35 +481,20 @@ function PnlTab({ me }: { me: Me }) {
             </MiniKpi>
           </div>
 
-          {/* تفکیک دسته هزینه */}
-          <Card className="animate-fade-up mb-4">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2.5 text-base">
-                <GradientIcon icon={Receipt} tone="rose" />
-                تفکیک دسته‌های هزینه — {selected?.label ?? pnl.label}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {pnl.categories.length === 0 ? (
-                <EmptyState icon={Wallet2} title="در این دوره هزینه‌ای ثبت نشده" description="هزینه‌های اجاره، حقوق، تبلیغات و... را ثبت کنید تا سود خالص دقیق محاسبه شود." />
-              ) : (
-                <div className="space-y-2">
-                  {pnl.categories.map((c) => {
-                    const max = pnl.categories[0]?.amount || 1
-                    return (
-                      <div key={c.category} className="flex items-center gap-3">
-                        <span className="w-40 shrink-0 truncate text-sm">{EXPENSE_CATEGORY[c.category] ?? c.category}</span>
-                        <div className="h-2 flex-1 rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-rose-400" style={{ width: `${Math.round((c.amount / max) * 100)}%` }} aria-hidden />
-                        </div>
-                        <span className="w-36 shrink-0 text-end text-sm font-bold">{formatToman(c.amount)}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {/* نمودار هوشمند سود و زیان — ستون درآمد/هزینه + خط سود */}
+          <ChartCard icon={BarChart3} title="نمودار سود و زیان (۱۲ ماه اخیر)" className="animate-fade-up mb-4">
+            <PnlComposed series={pnl.series} />
+          </ChartCard>
+
+          {/* تفکیک دسته هزینه — حلقه شعاعی تعاملی */}
+          <ChartCard
+            icon={Receipt}
+            title={`تفکیک دسته‌های هزینه — ${selected?.label ?? pnl.label}`}
+            className="animate-fade-up mb-4"
+            delay="80ms"
+          >
+            <ExpenseRadial categories={pnl.categories} />
+          </ChartCard>
 
           {/* سری ۱۲ ماهه */}
           <Card className="animate-fade-up mb-4">
