@@ -145,7 +145,7 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
         </Card>
 
         {/* پشتیبان‌گیری و بازیابی — دلتا ۵.۰-۷ */}
-        <BackupCard me={me} />
+        <BackupCard me={me} onRefreshMe={onRefreshMe} />
       </div>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -192,7 +192,7 @@ export function SettingsView({ me, onRefreshMe, onLogout }: { me: Me; onRefreshM
 }
 
 // پشتیبان‌گیری/بازیابی (دلتا ۵.۰-۷) — فایل خروجی → سازمان جدید با مالکیت کاربر فعلی
-function BackupCard({ me }: { me: Me }) {
+function BackupCard({ me, onRefreshMe }: { me: Me; onRefreshMe: () => Promise<void> }) {
   const [importing, setImporting] = useState(false)
   const [result, setResult] = useState<OrgImportResult | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)

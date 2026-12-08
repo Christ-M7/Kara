@@ -1,6 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+/*
+  داشبورد سازمان — نسخه ۶.۰ «موتور بصری هوشمند»
+  هیرو + KPI با اسپارک‌لاین + نمودارهای هوشمند تعاملی (روند/ترکیب/پیش‌بینی/سنی)
+  + دستیار هوشمند + چک‌لیست فعال‌سازی.
+  داده نمودارها از /api/reports/charts با یک فراخوانی تأمین می‌شود.
+*/
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,33 +15,25 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { api, ApiClientError } from '@/lib/client/api'
 import { formatToman } from '@/lib/money'
-import { INVOICE_STATUS, ORG_ROLES, SUB_STATUS } from '@/lib/labels'
+import { ORG_ROLES, SUB_STATUS } from '@/lib/labels'
 import {
-  type DashboardCharts,
+  type ChartDailyPoint,
+  type ChartsResponse,
   type DashboardData,
   type Insight,
   type InsightsResponse,
   type Me,
 } from '@/lib/types'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { type LucideIcon } from 'lucide-react'
 import {
+  Activity,
   CalendarClock,
+  ChartPie,
   CheckCircle2,
   Circle,
   Clock3,
   FileText,
+  LineChart,
   ListChecks,
   Loader2,
   RefreshCw,
@@ -45,83 +44,46 @@ import {
   Wallet,
 } from 'lucide-react'
 import { GradientIcon, StatusBadge } from '../bits'
+import { ChartCard, CHART, CountUp, faNum } from '../charts/kit'
+import {
+  DailyActivity,
+  ForecastBand,
+  KpiSparkline,
+  RevenueTrend,
+  StatusDonut,
+  AgingBars,
+} from '../charts/SmartCharts'
 import { toast } from 'sonner'
 
-// پاسخ ترکیبی داشبورد: فیلدهای اصلی + داده نمودارها
-type DashboardResponse = DashboardData & DashboardCharts
+// پاسخ ترکیبی داشبورد: فیلدهای اصلی + داده نمودارها (نسخه ۶.۰)
+type DashboardResponse = DashboardData
 
-// ─── انواع پیش‌بینی جریان نقدی و گزارش سنی مطالبات (دلتا ۳.۵) ───
-type ForecastResponse = {
-  metrics: {
-    paidRevenue30d: number
-    runRate30: number
-    avgDaysToPay: number | null
-    receivablesTotal: number
-    receivablesCount: number
-    overdueTotal: number
-    overdueCount: number
-  }
-  scenarios: { horizon: number; pessimistic: number; expected: number; optimistic: number }[]
-  narrative: string[]
-}
-type AgingResponse = {
-  totals: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }
-  grandTotal: number
-  invoicesCount: number
-  customers: { customerId: string; customerName: string; buckets: { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }; total: number }[]
-}
-
-// ─── پالت نمودارها — برند آرورا (بنفش/فوشیا) + زمردی برای پول ───
-const CHART = { violet: '#a855f7', fuchsia: '#d946ef', emerald: '#10b981', zinc: '#a1a1aa' } as const
-const STATUS_COLORS: Record<string, string> = {
-  DRAFT: CHART.zinc,
-  ISSUED: CHART.fuchsia,
-  SENT: CHART.violet,
-  PAID: CHART.emerald,
-}
-// نقطه رنگی بینش‌ها بر اساس لحن
+// ─── پالت بینش‌ها ───
 const TONE_DOT: Record<Insight['tone'], string> = {
   positive: 'bg-emerald-500',
   warning: 'bg-amber-500',
   info: 'bg-fuchsia-500',
 }
 
-// فرمت اعداد فارسی — عادی و فشرده برای محورها
-const faNum = (v: number) => v.toLocaleString('fa-IR')
-const compactFmt = new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 })
-const compactFa = (v: unknown) => {
-  const n = Number(v)
-  return Number.isFinite(n) ? compactFmt.format(n) : String(v ?? '')
-}
-
-// Tooltip سفارشی ساده — div با جهت RTL
-type TooltipItem = { name?: unknown; value?: unknown; color?: string }
-
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: TooltipItem[]; label?: unknown }) {
-  if (!active || !payload || payload.length === 0) return null
-  return (
-    <div dir="rtl" className="rounded-xl border bg-popover px-3 py-2 text-xs shadow-lg">
-      <p className="mb-1.5 font-semibold">{typeof label === 'string' ? label : ''}</p>
-      <div className="space-y-1">
-        {payload.map((p, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
-            <span className="text-muted-foreground">{typeof p.name === 'string' ? p.name : ''}:</span>
-            <span className="font-medium">{compactFa(p.value)} تومان</span>
-          </div>
-        ))}
-      </div>
-    </div>
+// تاریخ امروز — مونت پس از جلوگیری از ناسازگاری hydrate (بدون setState در اثر)
+function useTodayFa() {
+  return useSyncExternalStore(
+    // هیچ منبع خارجی — فقط تفکیک رندر سرور (خالی) از کلاینت (تاریخ فارسی)
+    () => () => {},
+    () => new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    () => '',
   )
 }
 
-// کارت KPI با آیکون گرادیانی — کل کارت قابل کلیک به نمای مقصد
+// کارت KPI با آیکون گرادیانی + اسپارک‌لاین روزانه — کل کارت قابل کلیک
 function KpiCard({
   icon,
   tone,
   label,
   delay,
   onClick,
+  spark,
+  sparkColor,
   children,
 }: {
   icon: LucideIcon
@@ -129,6 +91,8 @@ function KpiCard({
   label: string
   delay: string
   onClick: () => void
+  spark?: ChartDailyPoint[]
+  sparkColor?: string
   children: React.ReactNode
 }) {
   return (
@@ -139,12 +103,13 @@ function KpiCard({
           <span className="text-sm font-medium text-muted-foreground">{label}</span>
         </div>
         <p className="mt-3 text-lg font-bold md:text-xl">{children}</p>
+        {spark && spark.length > 0 ? <KpiSparkline data={spark} color={sparkColor ?? CHART.emerald} /> : null}
       </CardContent>
     </Card>
   )
 }
 
-// داشبورد سازمان: هیرو + KPI + نمودارها + دستیار هوشمند + چک‌لیست فعال‌سازی
+// داشبورد سازمان: هیرو + KPI + نمودارهای هوشمند + دستیار + چک‌لیست
 export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: string) => void }) {
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -152,9 +117,8 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
   const [insightsSource, setInsightsSource] = useState<'ai' | 'heuristic' | null>(null)
   const [insightsLoading, setInsightsLoading] = useState(true)
   const [insightsError, setInsightsError] = useState(false)
-  const [todayFa, setTodayFa] = useState('')
-  const [forecast, setForecast] = useState<ForecastResponse | null>(null)
-  const [aging, setAging] = useState<AgingResponse | null>(null)
+  const [charts, setCharts] = useState<ChartsResponse | null>(null)
+  const todayFa = useTodayFa()
 
   const org = me.org!
   const sub = org.subscription
@@ -178,29 +142,16 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
     }
   }, [])
 
-  // تاریخ امروز پس از mount — جلوگیری از ناسازگاری hydrate سرور/کلاینت
-  useEffect(() => {
-    setTodayFa(
-      new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-    )
-  }, [])
-
-  // پیش‌بینی جریان نقدی + گزارش سنی مطالبات (دلتا ۳.۵) — بارگذاری موازی
+  // موتور داده نمودارها — یک فراخوانی برای همه نمودارهای هوشمند
   useEffect(() => {
     let cancelled = false
-    api.get<ForecastResponse>('/api/dashboard/forecast')
+    api
+      .get<ChartsResponse>('/api/reports/charts')
       .then((d) => {
-        if (!cancelled) setForecast(d)
+        if (!cancelled) setCharts(d)
       })
       .catch(() => {
-        /* کارت پیش‌بینی غیرحیاتی است — بی‌صدا خالی می‌ماند */
-      })
-    api.get<AgingResponse>('/api/reports/aging')
-      .then((d) => {
-        if (!cancelled) setAging(d)
-      })
-      .catch(() => {
-        /* کارت گزارش سنی غیرحیاتی است */
+        /* نمودارها غیرحیاتی‌اند — کارت‌های اسکلتی باقی می‌مانند */
       })
     return () => {
       cancelled = true
@@ -238,10 +189,6 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
     { done: (data?.membersCount ?? 0) > 1, label: 'دعوت همکار', hint: 'عضو دوم تیم را اضافه کنید', view: 'team' },
   ]
   const doneCount = checklist.filter((c) => c.done).length
-
-  const statusData = data?.statusCounts ?? []
-  const totalInvoices = statusData.reduce((acc, s) => acc + s.count, 0)
-  const revenueSeries = data?.revenueSeries ?? []
 
   return (
     <div className="space-y-6">
@@ -292,232 +239,130 @@ export function DashboardView({ me, onNavigate }: { me: Me; onNavigate: (key: st
         </CardContent>
       </Card>
 
-      {/* کارت‌های KPI */}
+      {/* کارت‌های KPI — با اسپارک‌لاین روزانه هوشمند */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={Wallet} tone="emerald" label="موجودی کیف پول" delay="60ms" onClick={() => onNavigate('wallet')}>
-          {formatToman(data?.walletBalance ?? org.walletBalance)}
+        <KpiCard
+          icon={Wallet}
+          tone="emerald"
+          label="موجودی کیف پول"
+          delay="60ms"
+          onClick={() => onNavigate('wallet')}
+          spark={charts?.daily30}
+          sparkColor={CHART.emerald}
+        >
+          <CountUp value={data?.walletBalance ?? org.walletBalance} />
           <span className="ms-1 text-xs font-normal text-muted-foreground">تومان</span>
         </KpiCard>
-        <KpiCard icon={FileText} tone="brand" label="فاکتور این ماه" delay="120ms" onClick={() => onNavigate('invoices')}>
-          {faNum(usedThisMonth)}
+        <KpiCard
+          icon={FileText}
+          tone="brand"
+          label="فاکتور این ماه"
+          delay="120ms"
+          onClick={() => onNavigate('invoices')}
+          spark={charts?.daily30}
+          sparkColor={CHART.violet}
+        >
+          <CountUp value={usedThisMonth} />
           <span className="ms-1 text-xs font-normal text-muted-foreground">
             {quota === null ? 'نامحدود' : quota > 0 ? `از ${faNum(quota)}` : 'سقف پلن'}
           </span>
         </KpiCard>
         <KpiCard icon={Users} tone="amber" label="مشتریان" delay="180ms" onClick={() => onNavigate('customers')}>
-          {faNum(data?.customersCount ?? 0)}
+          <CountUp value={data?.customersCount ?? 0} />
           <span className="ms-1 text-xs font-normal text-muted-foreground">مشتری ثبت‌شده</span>
         </KpiCard>
         <KpiCard icon={Send} tone="brand" label="ارسال به مؤدیان" delay="240ms" onClick={() => onNavigate('invoices')}>
-          {faNum(data?.moadianSent ?? 0)}
+          <CountUp value={data?.moadianSent ?? 0} />
           <span className="ms-1 text-xs font-normal text-muted-foreground">فاکتور ارسال‌شده</span>
         </KpiCard>
       </div>
 
-      {/* نمودارها — روند درآمد + ترکیب وضعیت */}
-      {data ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-          <Card className="animate-fade-up lg:col-span-3">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex flex-wrap items-center gap-2.5 text-base">
-                <GradientIcon icon={TrendingUp} tone="brand" />
-                <span>روند درآمد ۶ ماه اخیر</span>
-                <span className="flex-1" />
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="h-2 w-2 rounded-full" style={{ background: CHART.violet }} aria-hidden />
-                  صادرشده
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="h-2 w-2 rounded-full" style={{ background: CHART.emerald }} aria-hidden />
-                  پرداخت‌شده
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={revenueSeries} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="gradIssued" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={CHART.violet} stopOpacity={0.35} />
-                      <stop offset="100%" stopColor={CHART.violet} stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="gradPaid" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={CHART.emerald} stopOpacity={0.35} />
-                      <stop offset="100%" stopColor={CHART.emerald} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} reversed />
-                  <YAxis
-                    orientation="right"
-                    width={48}
-                    tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={compactFa}
-                  />
-                  <Tooltip
-                    cursor={{ stroke: 'var(--border)' }}
-                    content={(p) => <ChartTooltip active={p.active} payload={p.payload as TooltipItem[] | undefined} label={p.label} />}
-                  />
-                  <Area type="monotone" dataKey="issued" name="صادرشده" stroke={CHART.violet} strokeWidth={2} fill="url(#gradIssued)" />
-                  <Area type="monotone" dataKey="paid" name="پرداخت‌شده" stroke={CHART.emerald} strokeWidth={2} fill="url(#gradPaid)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+      {/* نمودارهای هوشمند — روند درآمد + ترکیب وضعیت (نسخه ۶.۰) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <ChartCard
+          icon={LineChart}
+          title="روند درآمد هوشمند"
+          className="lg:col-span-3"
+          delay="80ms"
+          badge={
+            charts?.forecast ? (
+              <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-400">
+                ورودی ۳۰ روزه: {formatToman(charts.forecast.metrics.paidRevenue30d)} تومان
+              </Badge>
+            ) : null
+          }
+        >
+          {charts ? (
+            <RevenueTrend
+              months={charts.monthly12}
+              onDrillDown={(monthKey) => {
+                toast.info('در حال بازکردن فاکتورها برای بررسی جزئیات ماه…')
+                onNavigate('invoices')
+              }}
+            />
+          ) : (
+            <div className="h-72 animate-pulse rounded-xl bg-muted" aria-hidden />
+          )}
+        </ChartCard>
 
-          <Card className="animate-fade-up lg:col-span-2">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2.5 text-base">
-                <GradientIcon icon={FileText} tone="brand" />
-                ترکیب وضعیت فاکتورها
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={statusData}
-                    dataKey="count"
-                    nameKey="status"
-                    innerRadius={55}
-                    outerRadius={80}
-                    paddingAngle={3}
-                    strokeWidth={2}
-                    stroke="var(--card)"
-                  >
-                    {statusData.map((s) => (
-                      <Cell key={s.status} fill={STATUS_COLORS[s.status] ?? CHART.zinc} />
-                    ))}
-                  </Pie>
-                  <text x="50%" y="45%" textAnchor="middle" dominantBaseline="central" fontSize={20} fontWeight={700} className="fill-foreground">
-                    {faNum(totalInvoices)}
-                  </text>
-                  <text x="50%" y="59%" textAnchor="middle" dominantBaseline="central" fontSize={11} className="fill-muted-foreground">
-                    کل فاکتورها
-                  </text>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
-                {statusData.map((s) => (
-                  <div key={s.status} className="flex items-center gap-2 text-xs">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLORS[s.status] ?? CHART.zinc }} aria-hidden />
-                    <span className="flex-1 truncate text-muted-foreground">{INVOICE_STATUS[s.status] ?? s.status}</span>
-                    <span className="font-medium">{faNum(s.count)}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      ) : !error ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-          <div className="h-72 animate-pulse rounded-xl border bg-card lg:col-span-3" />
-          <div className="h-72 animate-pulse rounded-xl border bg-card lg:col-span-2" />
-        </div>
-      ) : null}
+        <ChartCard icon={ChartPie} title="ترکیب وضعیت فاکتورها" className="lg:col-span-2" delay="140ms">
+          {charts ? (
+            <StatusDonut data={charts.statusCounts} />
+          ) : (
+            <div className="h-72 animate-pulse rounded-xl bg-muted" aria-hidden />
+          )}
+        </ChartCard>
+      </div>
 
-      {/* پیش‌بینی جریان نقدی + گزارش سنی مطالبات (دلتا ۳.۵) */}
-      {forecast ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-          <Card className="animate-fade-up lg:col-span-3">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex flex-wrap items-center gap-2.5 text-base">
-                <GradientIcon icon={CalendarClock} tone="emerald" />
-                <span>پیش‌بینی جریان نقدی ۳۰ روز آینده</span>
-                <span className="flex-1" />
-                <span className="text-xs text-muted-foreground">ورودی روزانه فعلی: {formatToman(forecast.metrics.runRate30)} تومان</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {/* سه سناریو — ترتیب همیشه صعودی بر اساس مدل قطعی */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {[
-                  { key: 'pessimistic', label: 'بدبینانه', tone: 'text-rose-600 dark:text-rose-400' },
-                  { key: 'expected', label: 'محتمل', tone: 'text-emerald-700 dark:text-emerald-400' },
-                  { key: 'optimistic', label: 'خوش‌بینانه', tone: 'text-fuchsia-700 dark:text-fuchsia-400' },
-                ].map((s) => {
-                  const row = forecast.scenarios.find((x) => x.horizon === 30)
-                  const value = row ? row[s.key as 'pessimistic' | 'expected' | 'optimistic'] : 0
-                  return (
-                    <div key={s.key} className="rounded-xl border p-3">
-                      <p className={`text-xs font-medium ${s.tone}`}>{s.label}</p>
-                      <p className="mt-1.5 text-lg font-extrabold">{formatToman(value)}</p>
-                      <p className="text-[11px] text-muted-foreground">تومان ورودی مورد انتظار</p>
-                    </div>
-                  )
-                })}
-              </div>
-              <ul className="mt-3 space-y-1.5">
-                {forecast.narrative.map((line, i) => (
+      {/* نبض روزانه — فعالیت ۳۰ روز اخیر */}
+      <ChartCard icon={Activity} title="نبض روزانه سازمان" delay="200ms">
+        {charts ? (
+          <DailyActivity data={charts.daily30} />
+        ) : (
+          <div className="h-40 animate-pulse rounded-xl bg-muted" aria-hidden />
+        )}
+      </ChartCard>
+
+      {/* پیش‌بینی جریان نقدی + گزارش سنی مطالبات (نسخه ۶.۰ نموداری) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <ChartCard
+          icon={CalendarClock}
+          title="پیش‌بینی جریان نقدی"
+          className="lg:col-span-3"
+          delay="240ms"
+          badge={
+            charts?.forecast ? (
+              <Badge variant="outline" className="text-[11px]">
+                میانگین وصول: {charts.forecast.metrics.avgDaysToPay !== null ? `${faNum(charts.forecast.metrics.avgDaysToPay)} روز` : 'بدون سابقه'}
+              </Badge>
+            ) : null
+          }
+        >
+          {charts ? (
+            <div className="space-y-3">
+              <ForecastBand scenarios={charts.forecast.scenarios} metrics={charts.forecast.metrics} />
+              <ul className="space-y-1.5">
+                {charts.forecast.narrative.map((line, i) => (
                   <li key={i} className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
                     {line}
                   </li>
                 ))}
               </ul>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[11px] text-muted-foreground">
-                <span>میانگین وصول: {forecast.metrics.avgDaysToPay !== null ? `${faNum(forecast.metrics.avgDaysToPay)} روز` : 'بدون سابقه'}</span>
-                <span>مطالبات باز: {formatToman(forecast.metrics.receivablesTotal)} تومان ({faNum(forecast.metrics.receivablesCount)} فاکتور)</span>
-                <span>معوق: {formatToman(forecast.metrics.overdueTotal)} تومان</span>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          ) : (
+            <div className="h-72 animate-pulse rounded-xl bg-muted" aria-hidden />
+          )}
+        </ChartCard>
 
-          <Card className="animate-fade-up lg:col-span-2">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2.5 text-base">
-                <GradientIcon icon={Clock3} tone="amber" />
-                سنی مطالبات
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-              {aging ? (
-                <>
-                  <div className="space-y-2">
-                    {[
-                      { key: 'current', label: 'جاری (سررسید نداده)', color: 'bg-emerald-500' },
-                      { key: 'd1_30', label: '۱ تا ۳۰ روز معوق', color: 'bg-amber-500' },
-                      { key: 'd31_60', label: '۳۱ تا ۶۰ روز معوق', color: 'bg-orange-500' },
-                      { key: 'd61_90', label: '۶۱ تا ۹۰ روز معوق', color: 'bg-rose-400' },
-                      { key: 'd90plus', label: 'بیش از ۹۰ روز معوق', color: 'bg-rose-600' },
-                    ].map((b) => {
-                      const value = aging.totals[b.key as keyof AgingResponse['totals']]
-                      const pct = aging.grandTotal > 0 ? Math.round((value / aging.grandTotal) * 100) : 0
-                      return (
-                        <div key={b.key} className="flex items-center gap-2.5 text-xs">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${b.color}`} aria-hidden />
-                          <span className="w-36 shrink-0 text-muted-foreground">{b.label}</span>
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                            <div className={`h-full rounded-full ${b.color}`} style={{ width: `${pct}%` }} aria-hidden />
-                          </div>
-                          <span className="w-24 shrink-0 text-end font-medium">{formatToman(value)}</span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                  {aging.customers.length > 0 ? (
-                    <div className="mt-3 border-t pt-3">
-                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">بزرگ‌ترین مطالبات باز:</p>
-                      <div className="max-h-24 overflow-y-auto scroll-slim space-y-1">
-                        {aging.customers.slice(0, 5).map((c) => (
-                          <div key={c.customerId} className="flex items-center justify-between text-xs">
-                            <span className="truncate">{c.customerName}</span>
-                            <span className="shrink-0 font-medium">{formatToman(c.total)} تومان</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </>
-              ) : (
-                <div className="h-32 animate-pulse rounded-xl bg-muted" />
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
+        <ChartCard icon={Clock3} title="سنی مطالبات" className="lg:col-span-2" delay="280ms">
+          {charts ? (
+            <AgingBars aging={charts.aging} />
+          ) : (
+            <div className="h-72 animate-pulse rounded-xl bg-muted" aria-hidden />
+          )}
+        </ChartCard>
+      </div>
 
       {/* دستیار هوشمند کارا */}
       <Card className="animate-fade-up">
