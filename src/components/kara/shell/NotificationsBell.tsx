@@ -42,6 +42,9 @@ const KIND_LABELS: Record<string, string> = {
   COMMISSION_APPROVED: 'پورسانت',
   TRANSFER_APPROVED: 'حواله بانکی',
   WELCOME: 'خوش‌آمدگویی',
+  RECURRENCE_QUOTA: 'سقف پلن فاکتور تکراری',
+  RECURRENCE_ERROR: 'خطای فاکتور تکراری',
+  SMART_ALERT: 'هشدار هوشمند',
 }
 
 // نقشه آیکون و رنگ هر نوع اعلان — پالت آرورا (زمردی=پول، کهربایی=هشدار، گلبهی=خطر، برند=اطلاع)
@@ -54,6 +57,7 @@ const KIND_TONE: Record<string, { icon: LucideIcon; tone: string }> = {
   COMMISSION_APPROVED: { icon: Gift, tone: 'gradient-emerald text-white' },
   TRANSFER_APPROVED: { icon: ArrowLeftRight, tone: 'gradient-emerald text-white' },
   WELCOME: { icon: Sparkles, tone: 'gradient-brand text-white' },
+  SMART_ALERT: { icon: Sparkles, tone: 'gradient-amber text-white' },
 }
 
 // حالت پیش‌فرض برای انواع ناشناخته

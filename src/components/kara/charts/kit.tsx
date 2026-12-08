@@ -12,9 +12,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { type LucideIcon } from 'lucide-react'
-import { Download, Maximize2 } from 'lucide-react'
+import { Download, FileDown, Maximize2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { GradientIcon } from '../bits'
+import { buildCsv } from '@/lib/smart'
 
 // ─── پالت نمودارها — برند آرورا (بنفش/فوشیا) + زمردی پول + هشدارهای گرم ───
 export const CHART = {
@@ -189,20 +190,51 @@ export async function exportChartPng(container: HTMLElement | null, filename: st
   }
 }
 
-// ─── نوار ابزار نمودار — دکمه خروجی PNG + تمام‌صفحه (نسخه ۷.۰) ───
+// ─── خروجی CSV نمودار — دانلود مستقیم با BOM سازگار اکسل فارسی (نسخه ۹.۰) ───
+export function exportChartCsv(headers: string[], rows: (string | number | null | undefined)[][], filename: string): void {
+  try {
+    const csv = buildCsv(headers, rows)
+    const blob = new Blob([csv], { type: 'text/csv; charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 3000)
+    toast.success('خروجی CSV نمودار دانلود شد')
+  } catch {
+    toast.error('ساخت خروجی CSV ناموفق بود')
+  }
+}
+
+// ─── نوار ابزار نمودار — دکمه خروجی PNG + CSV + تمام‌صفحه (نسخه ۹.۰) ───
 export function ChartToolbar({
   containerRef,
   filename,
   title,
   onFullscreen,
+  csv,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>
   filename: string
   title: string
   onFullscreen: () => void
+  /** تعریف خروجی CSV — اگر داده شود، دکمه CSV فعال می‌شود (نسخه ۹.۰) */
+  csv?: { headers: string[]; rows: () => (string | number | null | undefined)[][] }
 }) {
   return (
     <span className="flex shrink-0 items-center gap-1" role="group" aria-label={`ابزار نمودار ${title}`}>
+      {csv ? (
+        <button
+          type="button"
+          onClick={() => exportChartCsv(csv.headers, csv.rows(), `${filename.replace(/\.png$/, '')}.csv`)}
+          className="grid h-7 w-7 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-label={`خروجی CSV ${title}`}
+          title="خروجی CSV"
+        >
+          <FileDown className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() => void exportChartPng(containerRef.current, filename)}
@@ -225,7 +257,7 @@ export function ChartToolbar({
   )
 }
 
-// ─── کارت نمودار — قاب یکسان با عنوان گرادیانی + نوار ابزار (نسخه ۷.۰) ───
+// ─── کارت نمودار — قاب یکسان با عنوان گرادیانی + نوار ابزار (نسخه ۹.۰: خروجی CSV اختیاری) ───
 export function ChartCard({
   icon,
   title,
@@ -234,6 +266,7 @@ export function ChartCard({
   children,
   className,
   delay,
+  csv,
 }: {
   icon: LucideIcon
   title: string
@@ -242,6 +275,8 @@ export function ChartCard({
   children: ReactNode
   className?: string
   delay?: string
+  /** تعریف خروجی CSV — ردیف‌ها هنگام کلیک ساخته می‌شوند (نسخه ۹.۰) */
+  csv?: { headers: string[]; rows: () => (string | number | null | undefined)[][] }
 }) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
@@ -261,6 +296,7 @@ export function ChartCard({
               filename={`kara-chart-${title.replace(/\s+/g, '-')}.png`}
               title={title}
               onFullscreen={() => setFull(true)}
+              csv={csv}
             />
           </CardTitle>
         </CardHeader>
@@ -397,6 +433,26 @@ export function CompareToggle({ value, onChange, disabled }: { value: boolean; o
       }`}
     >
       مقایسه با دورهٔ قبل
+    </button>
+  )
+}
+
+// ─── سوییچ پیش‌بینی روی روند — چیپ روشن/خاموش (نسخه ۹.۰) ───
+export function ForecastToggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  if (disabled) {
+    return <span className="rounded-full border border-dashed px-2.5 py-1 text-[11px] text-muted-foreground opacity-60">پیش‌بینی: ناموجود</span>
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!value)}
+      aria-pressed={value}
+      aria-label="نمایش پیش‌بینی سه ماه آینده"
+      className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+        value ? 'border-transparent bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+      }`}
+    >
+      پیش‌بینی ۳ ماه
     </button>
   )
 }
