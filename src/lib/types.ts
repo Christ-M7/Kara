@@ -418,7 +418,7 @@ export type ChartsKpis = {
   bestMonthTotal: number
 }
 
-// پاسخ واحد /api/reports/charts — همه‌چیز با یک فراخوانی
+// پاسخ واحد /api/reports/charts — همه‌چیز با یک فراخوانی (نسخه ۹.۰: + آبشاری، فصلی، هم‌گروهی، سیگنال‌ها)
 export type ChartsResponse = {
   daily30: ChartDailyPoint[]
   monthly12: ChartMonthPoint[]
@@ -430,6 +430,11 @@ export type ChartsResponse = {
   vat12: ChartVatPoint[]
   pnlSeries: ChartPnlPoint[]
   forecast: { metrics: ChartForecastMetrics; scenarios: ChartForecastScenario[]; narrative: string[] }
+  // نسخه ۹.۰ — تحلیلگر پیش‌بین
+  waterfall: ChartWaterfall
+  seasonality: ChartSeasonPoint[]
+  cohorts: ChartCohort[]
+  signals: ChartSignal[]
   kpis: ChartsKpis
 }
 
@@ -443,7 +448,7 @@ export type ChartStatusMonthlyPoint = {
 // نقطه سود و زیان ماهانه — هم‌سو با گزارش P&L (درآمد شناخته‌شده مبنای نقدی − هزینه)
 export type ChartPnlPoint = { key: string; label: string; revenue: number; expenses: number; profit: number }
 
-// ─── چارت‌ساز هوشمند (نسخه ۸.۰) — دستور امن whitelist‌شده ───
+// ─── چارت‌ساز هوشمند (نسخه ۸.۰ + نمای ۹.۰) — دستور امن whitelist‌شده ───
 export type AiChartView =
   | 'revenue_trend'
   | 'daily_activity'
@@ -454,6 +459,10 @@ export type AiChartView =
   | 'vat_trend'
   | 'forecast'
   | 'pnl'
+  // نسخه ۹.۰: آبشاری سود و زیان، فصلی‌بودن، هم‌گروهی نگهداشت
+  | 'waterfall'
+  | 'seasonality'
+  | 'cohorts'
 
 export type AiChartSpec = {
   view: AiChartView
@@ -472,3 +481,77 @@ export type AiChartResponse = {
 
 // الحاق سری ۱۲ ماهه مالیات به پاسخ گزارش دوره‌ای VAT
 export type VatSeriesPoint = { key: string; label: string; taxSum: number; totalSum: number }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// نسخه ۹.۰ — «تحلیلگر پیش‌بین کارا»: چارت آبشاری، فصلی‌بودن، هم‌گروهی،
+// سیگنال هوشمند، تحلیل AI هر چارت، سلامت مشتری و هشدارهای هوشمند
+// ─────────────────────────────────────────────────────────────────────────────
+
+// چارت آبشاری سود و زیان ۱۲ ماهه — درآمد → هزینه به تفکیک دسته → سود خالص
+export type ChartWaterfall = {
+  revenue: number
+  expenses: number
+  profit: number
+  marginPct: number | null
+  items: { category: string; amount: number }[]
+}
+
+// نقطه فصلی‌بودن — تجمیع کل تاریخچه بر شماره ماه شمسی (۱=فروردین تا ۱۲=اسفند)
+export type ChartSeasonPoint = { month: number; label: string; paid: number; issued: number; orders: number }
+
+// هم‌گروهی نگهداشت مشتریان — درصد مشتریان هم‌گروه که در ماه‌های بعد هم پرداخت داشته‌اند
+export type ChartCohortPoint = { offset: number; retainedCount: number; pct: number }
+export type ChartCohort = { key: string; label: string; size: number; cells: ChartCohortPoint[] }
+
+// نظرسنجی سیگنال‌های هوشمند — ناهنجاری آماری سری پرداخت (خروجی ثانویه موتور داده)
+export type ChartSignal = { scope: 'monthly' | 'daily'; label: string; value: number; z: number; kind: 'spike' | 'drop' }
+
+// ─── تحلیل هوشمند هر چارت (نسخه ۹.۰) ───
+// عکس برداری سبک داده چارت — فقط عدد و برچسب، بدون هیچ رشته دلخواه اجرایی
+export type ChartInsightSnapshot = {
+  labels?: string[]
+  series?: { name: string; values: (number | null)[] }[]
+  kpis?: Record<string, number | null>
+}
+
+export type ChartInsightResponse = { text: string; source: 'ai' | 'rules' }
+
+// ─── سلامت مشتری (نسخه ۹.۰) ───
+export type CustomerHealthRow = {
+  customerId: string
+  name: string
+  score: number
+  grade: 'excellent' | 'good' | 'watch' | 'critical'
+  components: { recency: number; frequency: number; volume: number; discipline: number }
+  riskPenalty: number
+  daysSinceLastPaid: number | null
+  paidCount12: number
+  paidTotal12: number
+  openTotal: number
+  overdueTotal: number
+  avgDaysToPay: number | null
+}
+
+export type CustomerHealthResponse = {
+  rows: CustomerHealthRow[]
+  summary: { excellent: number; good: number; watch: number; critical: number; avgScore: number | null }
+}
+
+// ─── هشدارهای هوشمند (نسخه ۹.۰) ───
+export type AlertType =
+  | 'OVERDUE_TOTAL_GT'
+  | 'UNPAID_COUNT_GT'
+  | 'WALLET_LT'
+  | 'CHEQUE_DUE_7D'
+  | 'REVENUE_DROP_PCT'
+  | 'EXPENSE_30D_GT'
+
+export type AlertRule = {
+  id: string
+  type: AlertType
+  threshold: number
+  active: boolean
+  lastFiredAt: string | null
+  lastValue: number | null
+  createdAt: string
+}
