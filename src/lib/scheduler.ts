@@ -5,6 +5,7 @@
 // runDueRecurrences است که بدون تغییر جابجا می‌شود.
 
 import { runDueRecurrences } from './recurrence'
+import { evaluateAlerts } from './alerts'
 
 const FIRST_TICK_MS = 15_000 // فرصت برای آماده‌سازی دیتابیس (predev db:ensure)
 const TICK_MS = 60_000
@@ -24,6 +25,15 @@ export function startScheduler(): void {
     } catch (error) {
       // دیتابیس در لحظه راه‌اندازی ممکن است هنوز آماده نباشد — فقط لاگ
       console.error('[scheduler] خطای پردازش سررسیدها:', error)
+    }
+    try {
+      // نسخه ۹.۰: ارزیابی هشدارهای هوشمند — عبور از آستانه با دوره خنک‌کاری ۲۴ ساعته
+      const alerts = await evaluateAlerts()
+      if (alerts.fired > 0) {
+        console.log(`[scheduler] ${alerts.fired} هشدار هوشمند از ${alerts.evaluated} قاعده فعال صادر شد`)
+      }
+    } catch (error) {
+      console.error('[scheduler] خطای ارزیابی هشدارهای هوشمند:', error)
     }
   }
 

@@ -56,6 +56,7 @@ model Organization {
   recurrences   Recurrence[]
   expenses      Expense[]
   cheques       Cheque[]
+  smartAlerts   SmartAlert[]
 }
 
 model OrgMember {
@@ -530,4 +531,25 @@ model Cheque {
 
   @@index([orgId, status, dueDate])
   @@index([orgId, direction])
+}
+
+// ─── نسخه ۹.۰: هشدارهای هوشمند — قواعد آستانه‌ای تعریف کاربر ───
+// زمان‌بند هر ۶۰ ثانیه مقدار فعلی هر قاعده فعال را می‌سنجد؛ عبور از آستانه با
+// دوره خنک‌کاری ۲۴ ساعته → اعلان SMART_ALERT برای سازمان.
+// آستانه: مبالغ به تومان؛ شمارش‌ها عدد؛ REVENUE_DROP_PCT درصد (۱ تا ۹۵).
+model SmartAlert {
+  id          String    @id @default(cuid())
+  orgId       String
+  type        String // OVERDUE_TOTAL_GT | UNPAID_COUNT_GT | WALLET_LT | CHEQUE_DUE_7D | REVENUE_DROP_PCT | EXPENSE_30D_GT
+  threshold   BigInt
+  active      Boolean   @default(true)
+  lastFiredAt DateTime?
+  lastValue   BigInt?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id])
+
+  @@index([orgId, active])
+  @@index([active])
 }

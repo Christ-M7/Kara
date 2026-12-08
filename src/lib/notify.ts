@@ -15,6 +15,7 @@ export type NotificationKind =
   | 'WELCOME'
   | 'RECURRENCE_QUOTA' // دلتا ۵.۰-۱: اجرای فاکتور تکراری به دلیل سقف پلن انجام نشد
   | 'RECURRENCE_ERROR' // دلتا ۵.۰-۱: خطای پردازش برنامه تکراری
+  | 'SMART_ALERT' // نسخه ۹.۰: عبور از آستانه یک قاعده هشدار هوشمند
 
 export async function notifyOrg(orgId: string, kind: NotificationKind, title: string, body: string) {
   try {
