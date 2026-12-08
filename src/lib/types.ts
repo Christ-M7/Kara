@@ -436,6 +436,9 @@ export type ChartsResponse = {
   cohorts: ChartCohort[]
   signals: ChartSignal[]
   kpis: ChartsKpis
+  // نسخه ۱۰.۰ — نسل سوم چارت هوشمند
+  funnel: ChartFunnel
+  scatter: ChartScatter
 }
 
 // سری ماهانه هر وضعیت — بنیان کراس‌فیلتر تعاملی (نسخه ۸.۰)
@@ -463,6 +466,11 @@ export type AiChartView =
   | 'waterfall'
   | 'seasonality'
   | 'cohorts'
+  // نسخه ۱۰.۰: قیف چرخه، نقشه درختی هزینه، پراکندگی وصول، گیج هدف
+  | 'funnel'
+  | 'treemap'
+  | 'scatter'
+  | 'gauge'
 
 export type AiChartSpec = {
   view: AiChartView
@@ -505,6 +513,61 @@ export type ChartCohort = { key: string; label: string; size: number; cells: Cha
 
 // نظرسنجی سیگنال‌های هوشمند — ناهنجاری آماری سری پرداخت (خروجی ثانویه موتور داده)
 export type ChartSignal = { scope: 'monthly' | 'daily'; label: string; value: number; z: number; kind: 'spike' | 'drop' }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// نسخه ۱۰.۰ — «نسل سوم چارت هوشمند»: قیف چرخه فاکتور + پراکندگی مبلغ × روز وصول
+// ─────────────────────────────────────────────────────────────────────────────
+
+// مرحله قیف چرخه فاکتور — خروجی buildFunnel موتور هوشمند
+export type ChartFunnelStage = {
+  key: string
+  label: string
+  count: number
+  total: number
+  pctOfFirst: number | null
+  pctOfPrev: number | null
+}
+
+export type ChartFunnel = {
+  stages: ChartFunnelStage[]
+  canceledCount: number
+  narrative: string
+}
+
+// نقطه پراکندگی وصول — x = روز (وصول یا از صدور)، y = مبلغ؛ برچسب برای تولتیپ
+export type ChartScatterPoint = {
+  x: number
+  y: number
+  kind: 'paid' | 'open'
+  label: string
+  monthLabel: string
+}
+
+export type ChartScatter = {
+  points: ChartScatterPoint[]
+  /** همبستگی پیرسون روی نمونه‌های پرداخت‌شده — null یعنی نمونه کافی نیست */
+  r: number | null
+  narrative: string
+  paidSamples: number
+}
+
+// ─── اسکنر سلامت داده (نسخه ۱۰.۰) — قرارداد پاسخ API ───
+export type QualityResponse = { report: QualityReportLike }
+// امضای ساختاری همان QualityReport در موتور هوشمند — بدون وابستگی import
+export type QualityReportLike = {
+  score: number
+  findings: { code: string; severity: 'high' | 'medium' | 'low'; title: string; detail: string; count: number }[]
+  passed: number
+  totalChecks: number
+  narrative: string
+}
+
+// ─── شبیه‌ساز سناریو (نسخه ۱۰.۰) — محاسبه سمت کلاینت با موتور محض ───
+export type ScenarioParamsLike = {
+  priceDeltaPct: number
+  collectionDeltaPct: number
+  customerGrowthPct: number
+}
 
 // ─── تحلیل هوشمند هر چارت (نسخه ۹.۰) ───
 // عکس برداری سبک داده چارت — فقط عدد و برچسب، بدون هیچ رشته دلخواه اجرایی
