@@ -381,6 +381,26 @@ export function PeriodToggle({ value, onChange }: { value: 6 | 12; onChange: (v:
   )
 }
 
+// ─── سوییچ مقایسه با دورهٔ قبل — چیپ روشن/خاموش (نسخه ۸.۰) ───
+export function CompareToggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  if (disabled) {
+    return <span className="rounded-full border border-dashed px-2.5 py-1 text-[11px] text-muted-foreground opacity-60">مقایسه: ناموجود</span>
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!value)}
+      aria-pressed={value}
+      aria-label="مقایسه با دورهٔ قبل"
+      className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+        value ? 'border-transparent bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+      }`}
+    >
+      مقایسه با دورهٔ قبل
+    </button>
+  )
+}
+
 // ─── شمارنده متحرک — عدد فارسی با انیمیشن شمارش صعودی (نسخه ۷.۰) ───
 // setState داخل ریکوئست‌فریم انجام می‌شود (نه همگام در بدنه اثر) — سازگار با lint
 export function CountUp({ value, durationMs = 900 }: { value: number; durationMs?: number }) {
