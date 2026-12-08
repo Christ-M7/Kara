@@ -303,6 +303,8 @@ export type VatReport = {
   label: string
   rows: { id: string; number: number | null; status: string; customerName: string; issueDate: string | null; subtotal: number; taxRate: number; taxAmount: number; total: number; moadianRef: string | null }[]
   summary: { invoicesCount: number; subtotalSum: number; discountSum: number; taxSum: number; totalSum: number }
+  // نسخه ۶.۰: سری ۱۲ ماهه برای نمودار زمینه مالیات
+  series12: VatSeriesPoint[]
 }
 
 export type PnlReport = {
@@ -352,3 +354,82 @@ export type OrgImportResult = {
   orgName: string
   counts: { customers: number; invoices: number; items: number; payments: number; expenses: number; cheques: number }
 }
+
+// ─── نسخه ۶.۰: موتور بصری هوشمند — قرارداد داده نمودارها ───
+
+// نقطه روزانه — ورودی/پرداخت هر روز (۳۰ روز اخیر)
+export type ChartDailyPoint = { key: string; label: string; issued: number; paid: number }
+
+// نقطه ماهانه — شمارش و مبلغ + نرخ وصول + درصد تغییر نسبت به ماه قبل
+export type ChartMonthPoint = {
+  key: string
+  label: string
+  issuedCount: number
+  issuedTotal: number
+  paidCount: number
+  paidTotal: number
+  collectionPct: number | null
+  deltaPct: number | null
+}
+
+// ترکیب وضعیت — تعداد و جمع مبلغ هر وضعیت
+export type ChartStatusPoint = { status: string; count: number; total: number }
+
+// مشتری برتر بر پایه پرداخت
+export type ChartTopCustomer = { customerId: string; name: string; paidTotal: number; paidCount: number }
+
+// سبد سنی مطالبات
+export type ChartAgingTotals = { current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }
+export type ChartAging = {
+  totals: ChartAgingTotals
+  grandTotal: number
+  count: number
+  top: { customerId: string; name: string; total: number }[]
+}
+
+// مالیات ارزش افزوده ماهانه — سری ۱۲ ماهه برای نمودار
+export type ChartVatPoint = { key: string; label: string; taxSum: number; totalSum: number }
+
+// سناریوی پیش‌بینی جریان نقدی — همان قرارداد computeForecast
+export type ChartForecastScenario = { horizon: number; pessimistic: number; expected: number; optimistic: number }
+export type ChartForecastMetrics = {
+  paidRevenue30d: number
+  runRate30: number
+  avgDaysToPay: number | null
+  receivablesTotal: number
+  receivablesCount: number
+  overdueTotal: number
+  overdueCount: number
+}
+
+// KPIهای روایی موتور بصری — برای زیرنویس هوشمند نمودارها
+export type ChartsKpis = {
+  walletBalance: number
+  unpaidTotal: number
+  unpaidCount: number
+  overdueTotal: number
+  overdueCount: number
+  paid30d: number
+  paid30dPrev: number
+  paidDeltaPct: number | null
+  avgDaysToPay: number | null
+  collectionRatePct: number | null
+  bestMonthLabel: string | null
+  bestMonthTotal: number
+}
+
+// پاسخ واحد /api/reports/charts — همه‌چیز با یک فراخوانی
+export type ChartsResponse = {
+  daily30: ChartDailyPoint[]
+  monthly12: ChartMonthPoint[]
+  statusCounts: ChartStatusPoint[]
+  topCustomers: ChartTopCustomer[]
+  expenseCategories: { category: string; amount: number }[]
+  aging: ChartAging
+  vat12: ChartVatPoint[]
+  forecast: { metrics: ChartForecastMetrics; scenarios: ChartForecastScenario[]; narrative: string[] }
+  kpis: ChartsKpis
+}
+
+// الحاق سری ۱۲ ماهه مالیات به پاسخ گزارش دوره‌ای VAT
+export type VatSeriesPoint = { key: string; label: string; taxSum: number; totalSum: number }
