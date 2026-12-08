@@ -1,4 +1,6 @@
 // دود-تست سریع APIهای نسخه ۵.۰ — اجرا: bun scripts/v5-smoke.ts (سرور روشن باشد)
+import { readFile } from 'node:fs/promises'
+
 const BASE = 'http://localhost:3000'
 
 async function req(method: string, path: string, token?: string, body?: unknown) {
@@ -18,7 +20,7 @@ const phone = '0936' + String(Math.floor(1000000 + Math.random() * 8999999))
 // ۱) OTP
 await req('POST', '/api/auth/otp', undefined, { phone: phone })
 await new Promise((r) => setTimeout(r, 600))
-const log = await Bun.file('dev.log').text()
+const log = await readFile('dev.log', 'utf8')
 const match = [...log.matchAll(/برای (\d{11}): (\d{6})/g)]
 const last = match[match.length - 1]
 if (!last || last[1] !== phone) {
@@ -132,3 +134,6 @@ const impBad = await req('POST', '/api/org/import', token, { backup: { org: { na
 console.log('import bad shape:', impBad.status, impBad.json?.code)
 
 console.log('SMOKE-DONE')
+
+// مارکر ماژول — فعال‌سازی top-level await از دید TypeScript
+export {}

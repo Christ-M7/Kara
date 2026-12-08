@@ -59,6 +59,14 @@ export async function GET(req: NextRequest) {
       total: true,
       customer: { select: { name: true } },
     } as const
+    // نوع ردیف فاکتور انتخابی — مشترک بین کوئری اصلی و اسکن مبلغ تا اتحاد نوع حفظ شود
+    type SelectedInvoice = {
+      id: string
+      number: number | null
+      status: string
+      total: bigint
+      customer: { name: string }
+    }
     const [customers, invoices, tickets, amountScan] = await Promise.all([
       db.customer.findMany({
         where: {
@@ -96,7 +104,7 @@ export async function GET(req: NextRequest) {
             take: 100,
             select: invoiceSelect,
           })
-        : Promise.resolve([] as Awaited<ReturnType<typeof db.invoice.findMany>>),
+        : Promise.resolve([] as SelectedInvoice[]),
     ])
 
     // ادغام نتایج مبلغ با نتایج شماره/نام — بدون تکرار، سقف GROUP_LIMIT
