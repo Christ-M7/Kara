@@ -5,14 +5,17 @@ import { requireOrgContext } from '@/lib/auth'
 import { last12Months } from '@/lib/jalali'
 import { computeForecast } from '@/lib/forecast'
 import { logEvent } from '@/lib/audit'
+import { jalaliMonthNum, zScoreFlags, JALALI_MONTHS_FA } from '@/lib/smart'
 
 /*
-  موتور داده نمودارها (نسخه ۶.۰) — یک نقطه خروجی برای کل «موتور بصری هوشمند» کارا.
+  موتور داده نمودارها (نسخه ۹.۰) — یک نقطه خروجی برای کل «موتور بصری هوشمند» کارا.
   طراحی: یک کوئری سبک فاکتور + یک کوئری هزینه + کیف پول + پیش‌بینی، هر چهار در
   Promise.all؛ سپس تجمیع تک‌گذری درون حافظه (همان قرارداد take محدود گزارش‌های قبلی).
   قرارداد وضعیت‌ها: QUOTE | DRAFT | ISSUED | SENT | PAID | CANCELED
   مبناها: صادرشده = وضعیت جریان درآمد با (issueDate ?? createdAt)؛ پرداخت‌شده = PAID با paidAt؛
   مالیات دوره = وضعیت ISSUED|SENT|PAID با issueDate (هم‌سو با گزارش VAT).
+  افزوده‌های ۹.۰: waterfall (سود و زیان ۱۲ ماهه به تفکیک دسته)، seasonality (فصلی‌بودن
+  کل تاریخچه بر ماه شمسی)، cohorts (نگهداشت مشتریان) و signals (ناهنجاری آماری).
 */
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -56,7 +59,7 @@ export async function GET(req: NextRequest) {
       }),
       db.expense.findMany({
         where: { orgId: org.id, spentAt: { gte: windowStart } },
-        select: { category: true, amount: true },
+        select: { category: true, amount: true, spentAt: true },
         take: 20000,
       }),
       db.wallet.findUnique({ where: { orgId: org.id } }),
@@ -97,6 +100,15 @@ export async function GET(req: NextRequest) {
 
     // مشتریان برتر بر پایه پرداخت ۱۲ ماه
     const paidByCustomer = new Map<string, { customerId: string; name: string; paidTotal: number; paidCount: number }>()
+
+    // سری ماهانه هر وضعیت — بنیان کراس‌فیلتر (نسخه ۸.۰)
+    const statusMonthlyMap = new Map<string, number[]>()
+    // هزینه ماهانه — بنیان سری سود و زیان هم‌سو با گزارش P&L
+    const monthlyExpenseMap = new Map<string, number>()
+    // فصلی‌بودن — تجمیع کل تاریخچه بر شماره ماه شمسی (نسخه ۹.۰)
+    const season = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, paid: 0, issued: 0, orders: 0 }))
+    // هم‌گروهی — ماه‌های پرداخت هر مشتری در پنجره ۱۲ ماهه (نسخه ۹.۰)
+    const customerPaidMonths = new Map<string, { name: string; months: Set<number> }>()
 
     // KPIها
     let unpaidTotal = 0
@@ -145,6 +157,9 @@ export async function GET(req: NextRequest) {
         if (mIdx !== undefined) {
           monthly[mIdx].paidCount += 1
           monthly[mIdx].paidTotal += total
+          const arr = statusMonthlyMap.get('PAID') ?? new Array(monthly.length).fill(0)
+          arr[mIdx] += total
+          statusMonthlyMap.set('PAID', arr)
         }
         const dKey = inv.paidAt.toISOString().slice(0, 10)
         const dIdx = dayIndex.get(dKey)
@@ -173,6 +188,21 @@ export async function GET(req: NextRequest) {
           cRow.paidCount += 1
           paidByCustomer.set(inv.customer.id, cRow)
         }
+
+        // فصلی‌بودن — ماه شمسی paidAt (کل تاریخچه در سقف ۲۰هزار)
+        const jIdx = jalaliMonthNum(inv.paidAt)
+        if (jIdx >= 1 && jIdx <= 12) {
+          season[jIdx - 1].paid += total
+          season[jIdx - 1].orders += 1
+        }
+
+        // هم‌گروهی — ماه میلادی پرداخت در پنجره ۱۲ ماهه
+        const cohortM = monthIndex.get(mKey)
+        if (cohortM !== undefined) {
+          const cSet = customerPaidMonths.get(inv.customer.id) ?? { name: inv.customer.name, months: new Set<number>() }
+          cSet.months.add(cohortM)
+          customerPaidMonths.set(inv.customer.id, cSet)
+        }
       }
 
       // صادرشده — وضعیت جریان درآمد با مبنای (issueDate ?? createdAt)
@@ -183,10 +213,24 @@ export async function GET(req: NextRequest) {
         if (mIdx !== undefined) {
           monthly[mIdx].issuedCount += 1
           monthly[mIdx].issuedTotal += total
+          // سری ماهانه وضعیت — فقط ISSUED/SENT با بنیاد صدور (کراس‌فیلتر ۸.۰)
+          if (inv.status === 'ISSUED' || inv.status === 'SENT') {
+            const arr = statusMonthlyMap.get(inv.status) ?? new Array(monthly.length).fill(0)
+            arr[mIdx] += total
+            statusMonthlyMap.set(inv.status, arr)
+          }
         }
         const dKey = effectiveIssue.toISOString().slice(0, 10)
         const dIdx = dayIndex.get(dKey)
         if (dIdx !== undefined) daily[dIdx].issued += total
+
+        // فصلی‌بودن — ماه شمسی صدور برای وضعیت‌های صادرشده/ارسال‌شده
+        if (inv.status === 'ISSUED' || inv.status === 'SENT') {
+          const jIdx2 = jalaliMonthNum(effectiveIssue)
+          if (jIdx2 >= 1 && jIdx2 <= 12) {
+            season[jIdx2 - 1].issued += total
+          }
+        }
 
         // مالیات دوره‌ای — هم‌سو با گزارش VAT (فقط با issueDate واقعی)
         if (inv.issueDate) {
@@ -226,14 +270,88 @@ export async function GET(req: NextRequest) {
 
     const topCustomers = [...paidByCustomer.values()].sort((a, b) => b.paidTotal - a.paidTotal).slice(0, 8)
 
+    // تجمیع هزینه‌ها — دسته‌بندی + ماهانه (بنیاد spentAt) — پیش از سری‌های وابسته (نسخه ۸.۰)
     const expenseByCat = new Map<string, number>()
-    for (const ex of expenseRows) expenseByCat.set(ex.category, (expenseByCat.get(ex.category) ?? 0) + Number(ex.amount))
+    for (const ex of expenseRows) {
+      expenseByCat.set(ex.category, (expenseByCat.get(ex.category) ?? 0) + Number(ex.amount))
+      const eKey = ex.spentAt.toISOString().slice(0, 7)
+      const eIdx = monthIndex.get(eKey)
+      if (eIdx !== undefined) monthlyExpenseMap.set(eKey, (monthlyExpenseMap.get(eKey) ?? 0) + Number(ex.amount))
+    }
     const expenseCategories = [...expenseByCat.entries()]
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
 
+    // سری ماهانه وضعیت‌ها (نسخه ۸.۰) — فقط وضعیت‌های جریان درآمد
+    const statusMonthly = ['ISSUED', 'SENT', 'PAID'].map((status) => ({
+      status,
+      points: months.map((m, i) => ({
+        key: m.key,
+        label: m.label,
+        total: statusMonthlyMap.get(status)?.[i] ?? 0,
+      })),
+    }))
+
+    // سری سود و زیان ۱۲ ماهه (نسخه ۸.۰) — درآمد شناخته‌شده مبنای نقدی − هزینه spentAt
+    const pnlSeries = months.map((m, i) => {
+      const revenue = monthly[i].paidTotal
+      const expenses = monthlyExpenseMap.get(m.key) ?? 0
+      return { key: m.key, label: m.label, revenue, expenses, profit: revenue - expenses }
+    })
+
     const agingTop = [...agingByCustomer.values()].sort((a, b) => b.total - a.total).slice(0, 5)
     const agingGrand = agingTotals.current + agingTotals.d1_30 + agingTotals.d31_60 + agingTotals.d61_90 + agingTotals.d90plus
+
+    // ─── چارت آبشاری سود و زیان ۱۲ ماهه (نسخه ۹.۰) ───
+    // درآمد = جمع پرداخت ۱۲ ماه؛ هزینه = دسته‌های ۱۲ ماه اخیر (۶ دسته برتر + «سایر»)
+    const revenue12 = monthly12.reduce((a, m) => a + m.paidTotal, 0)
+    const topExpenseCats = expenseCategories.slice(0, 6)
+    const otherCatsAmount = expenseCategories.slice(6).reduce((a, x) => a + x.amount, 0)
+    const waterfallItems = [...topExpenseCats, ...(otherCatsAmount > 0 ? [{ category: 'OTHER', amount: otherCatsAmount }] : [])]
+    const expenses12 = waterfallItems.reduce((a, x) => a + x.amount, 0)
+    const waterfall = {
+      revenue: revenue12,
+      expenses: expenses12,
+      profit: revenue12 - expenses12,
+      marginPct: revenue12 > 0 ? Math.round(((revenue12 - expenses12) / revenue12) * 100) : null,
+      items: waterfallItems,
+    }
+
+    // ─── فصلی‌بودن فروش — ۱۲ ماه شمسی بر کل تاریخچه (نسخه ۹.۰) ───
+    const seasonality = season.map((s) => ({ ...s, label: JALALI_MONTHS_FA[s.month - 1] }))
+
+    // ─── هم‌گروهی نگهداشت مشتریان (نسخه ۹.۰) ───
+    // هم‌گروه = ماه اول پرداخت مشتری در پنجره ۱۲ ماهه؛ فقط ۶ هم‌گروه اول
+    // (اندیس ۰ تا ۵) مجازند تا همه افست‌های ۰ تا ۵ در دسترس باشد.
+    const cohortSize = new Map<number, number>()
+    for (const c of customerPaidMonths.values()) {
+      const first = Math.min(...c.months)
+      if (first <= 5) cohortSize.set(first, (cohortSize.get(first) ?? 0) + 1)
+    }
+    const cohorts = [...cohortSize.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([cIdx, size]) => {
+        const members = [...customerPaidMonths.values()].filter((c) => Math.min(...c.months) === cIdx)
+        const cells = [0, 1, 2, 3, 4, 5]
+          .filter((offset) => cIdx + offset <= 11)
+          .map((offset) => {
+            const retained = members.filter((c) => c.months.has(cIdx + offset)).length
+            return { offset, retainedCount: retained, pct: size > 0 ? Math.round((retained / size) * 100) : 0 }
+          })
+        return { key: months[cIdx].key, label: months[cIdx].label, size, cells }
+      })
+
+    // ─── سیگنال‌های هوشمند — ناهنجاری آماری سری پرداخت (نسخه ۹.۰) ───
+    const signals: { scope: 'monthly' | 'daily'; label: string; value: number; z: number; kind: 'spike' | 'drop' }[] = []
+    for (const a of zScoreFlags(monthly12.map((m) => m.paidTotal))) {
+      signals.push({ scope: 'monthly', label: monthly12[a.index].label, value: monthly12[a.index].paidTotal, z: a.z, kind: a.kind })
+    }
+    for (const a of zScoreFlags(daily.map((d) => d.paid))) {
+      signals.push({ scope: 'daily', label: daily[a.index].label, value: daily[a.index].paid, z: a.z, kind: a.kind })
+    }
+    // مرتب‌سازی بر شدت z — مهم‌ترین سیگنال اول؛ سقف ۶ سیگنال
+    signals.sort((a, b) => Math.abs(b.z) - Math.abs(a.z))
+    signals.splice(6)
 
     // ماه بهترین پرداخت — برای روایت هوشمند
     const best = monthly12.reduce<{ label: string; total: number }>(
@@ -251,11 +369,18 @@ export async function GET(req: NextRequest) {
       daily30: daily,
       monthly12,
       statusCounts,
+      statusMonthly,
       topCustomers,
       expenseCategories,
       aging: { totals: agingTotals, grandTotal: agingGrand, count: unpaidCount, top: agingTop },
       vat12,
+      pnlSeries,
       forecast,
+      // افزوده‌های نسخه ۹.۰
+      waterfall,
+      seasonality,
+      cohorts,
+      signals,
       kpis: {
         walletBalance: Number(wallet?.balance ?? 0),
         unpaidTotal,

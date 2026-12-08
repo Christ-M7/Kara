@@ -29,6 +29,9 @@ const VIEWS: AiChartView[] = [
   'vat_trend',
   'forecast',
   'pnl',
+  'waterfall',
+  'seasonality',
+  'cohorts',
 ]
 
 const CANONICAL: Record<AiChartView, { title: string; chartType: AiChartSpec['chartType']; defaultRange: 6 | 12 }> = {
@@ -41,6 +44,9 @@ const CANONICAL: Record<AiChartView, { title: string; chartType: AiChartSpec['ch
   vat_trend: { title: 'مالیات ارزش افزوده ماهانه', chartType: 'bar', defaultRange: 12 },
   forecast: { title: 'پیش‌بینی جریان نقدی', chartType: 'line', defaultRange: 12 },
   pnl: { title: 'سود و زیان ماهانه', chartType: 'bar', defaultRange: 12 },
+  waterfall: { title: 'آبشاری سود و زیان ۱۲ ماه', chartType: 'bar', defaultRange: 12 },
+  seasonality: { title: 'فصلی‌بودن فروش', chartType: 'radial', defaultRange: 12 },
+  cohorts: { title: 'نگهداشت مشتریان هم‌گروهی', chartType: 'bar', defaultRange: 12 },
 }
 
 export const AI_CHART_SUGGESTIONS = [
@@ -52,6 +58,9 @@ export const AI_CHART_SUGGESTIONS = [
   'مالیات ارزش افزوده ۱۲ ماه',
   'پیش‌بینی جریان نقدی',
   'سود و زیان ۱۲ ماه',
+  'آبشاری سود و زیان',
+  'فصلی‌بودن فروش',
+  'نگهداشت مشتریان',
 ]
 
 // ─── نرمال‌سازی متن فارسی — ارقام، ی/ک عربی، نیم‌فاصله ───
@@ -78,7 +87,10 @@ function parseByRules(rawQuery: string): ParsedSpec {
 
   // تشخیص نمای چارت — ترتیب از اختصاصی‌ترین به عمومی‌ترین
   let view: AiChartView | null = null
-  if (/سود|زیان/.test(q)) view = 'pnl'
+  if (/هم‌?گروه|نگهداشت|کوهورت|بازگشت مشتری/.test(q)) view = 'cohorts'
+  else if (/فصلی|فصل|فصلی‌بودن|رادار/.test(q)) view = 'seasonality'
+  else if (/آبشاری|آبشار|waterfall/.test(q)) view = 'waterfall'
+  else if (/سود|زیان/.test(q)) view = 'pnl'
   else if (/پیش بینی|نقدینگی|جریان نقد|فلوی نقد/.test(q)) view = 'forecast'
   else if (/مالیات|ارزش افزوده/.test(q)) view = 'vat_trend'
   else if (/سنی|معوق|سررسید|مطالبات/.test(q)) view = 'aging'
@@ -129,6 +141,9 @@ async function classifyWithAi(query: string): Promise<AiChartSpec> {
           '- vat_trend: مالیات ارزش افزوده ماهانه',
           '- forecast: پیش‌بینی جریان نقدی سه‌سناریویی',
           '- pnl: سود و زیان ماهانه (درآمد منهای هزینه)',
+          '- waterfall: آبشاری سود و زیان ۱۲ ماه (درآمد تا هزینه‌ها تا سود خالص)',
+          '- seasonality: فصلی‌بودن فروش بر ماه‌های شمسی (رادار ۱۲ ماهه)',
+          '- cohorts: نگهداشت مشتریان هم‌گروهی (بازگشت مشتریان در ماه‌های بعد)',
           '',
           'خروجی دقیقاً این JSON باشد:',
           '{"view":"...","range":6,"title":"...","narration":"..."}',
