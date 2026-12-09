@@ -439,6 +439,15 @@ export type ChartsResponse = {
   // نسخه ۱۰.۰ — نسل سوم چارت هوشمند
   funnel: ChartFunnel
   scatter: ChartScatter
+  // نسخه ۱۱.۰ — نسل چهارم چارت هوشمند
+  daily90: ChartDailyPoint[]
+  mixMonthly: ChartMixPoint[]
+  moneyFlow: ChartMoneyFlow
+  customerMatrix: ChartCustomerMatrixPoint[]
+  // نسخه ۱۲.۰ — نسل پنجم: اجتماع پیش‌بینی، تجمعی دوازده‌ماهه، هیستوگرام مبالغ
+  ensemble: ChartEnsemble
+  yoy: ChartYoyPoint[]
+  histogram: ChartHistogramBucket[]
 }
 
 // سری ماهانه هر وضعیت — بنیان کراس‌فیلتر تعاملی (نسخه ۸.۰)
@@ -471,6 +480,15 @@ export type AiChartView =
   | 'treemap'
   | 'scatter'
   | 'gauge'
+  // نسخه ۱۱.۰: جریان پول، ماتریس ارزش مشتری، ترکیب وصول، تقویم فعالیت
+  | 'money_flow'
+  | 'customer_matrix'
+  | 'revenue_mix'
+  | 'activity_calendar'
+  // نسخه ۱۲.۰: پیش‌بینی اجتماع، تجمعی سال‌بهماه قبل، هیستوگرام مبالغ
+  | 'ensemble'
+  | 'yoy_cumulative'
+  | 'invoice_histogram'
 
 export type AiChartSpec = {
   view: AiChartView
@@ -550,6 +568,68 @@ export type ChartScatter = {
   narrative: string
   paidSamples: number
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// نسخه ۱۱.۰ — «نسل چهارم چارت هوشمند»: جریان پول Sankey، ماتریس ارزش مشتری،
+// ترکیب وصول ماهانه و تقویم فعالیت ۹۰ روزه + اتاق تصمیم
+// ─────────────────────────────────────────────────────────────────────────────
+
+// گراف جریان پول — گره‌ها و پیوندهای Sankey؛ null یعنی درآمد صفر است
+export type ChartMoneyFlow = {
+  nodes: { name: string }[]
+  links: { source: number; target: number; value: number }[]
+} | null
+
+// نقطه ترکیب وصول ماهانه — پرداخت‌شده در برابر در انتظار وصول
+export type ChartMixPoint = { key: string; label: string; paid: number; pending: number }
+
+// نقطه ماتریس ارزش مشتری — x = روز از آخرین پرداخت، y = جمع پرداخت ۱۲ ماه، z = تعداد پرداخت
+export type ChartCustomerMatrixPoint = {
+  customerId: string
+  name: string
+  paidTotal: number
+  paidCount: number
+  lastPaidDays: number
+}
+
+// کارت اقدام اتاق تصمیم — خروجی موتور محض src/lib/advisor.ts
+export type AdvisorAction = {
+  id: string
+  title: string
+  detail: string
+  score: number
+  tone: 'critical' | 'warning' | 'positive' | 'info'
+  cta: string
+  view: string
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// نسخه ۱۲.۰ — «نسل پنجم چارت هوشمند»: پیش‌بینی اجتماع سه‌مدله با آزمون پیوسته،
+// تجمعی دوازده‌ماهه در برابر سال قبل و هیستوگرام توزیع مبالغ
+// ─────────────────────────────────────────────────────────────────────────────
+
+// مدل عضو اجتماع — خروجی موتور محض src/lib/ensemble.ts
+export type ChartEnsembleModel = {
+  key: 'linear' | 'ses' | 'seasonal'
+  label: string
+  mape: number | null
+  points: { step: number; value: number }[]
+}
+
+export type ChartEnsemble = {
+  models: ChartEnsembleModel[]
+  blend: { step: number; value: number; lower: number; upper: number }[]
+  weights: { linear: number; ses: number; seasonal: number }
+  bestModel: 'linear' | 'ses' | 'seasonal' | null
+  mapeBlend: number | null
+  narrative: string[]
+}
+
+// نقطه تجمعی دوازده‌ماهه — جریان فعلی در برابر دوره هم‌طول سال قبل
+export type ChartYoyPoint = { key: string; label: string; current: number; past: number }
+
+// سبد هیستوگرام مبالغ فاکتورهای پرداخت‌شده
+export type ChartHistogramBucket = { key: string; label: string; count: number }
 
 // ─── اسکنر سلامت داده (نسخه ۱۰.۰) — قرارداد پاسخ API ───
 export type QualityResponse = { report: QualityReportLike }
