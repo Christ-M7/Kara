@@ -24,8 +24,14 @@ export async function POST(req: NextRequest) {
         'RATE_LIMIT',
       )
     }
-    const ipLimit = rateLimit(`otp:ip:${clientIp(req)}`, 20, 60 * 60 * 1000)
-    if (!ipLimit.allowed) throw new ApiError('درخواست‌های بیش از حد از این IP', 429, 'RATE_LIMIT')
+    // سقف IP — در محیط توسعه (NODE_ENV != production؛ همان حالتی که devCode نمایش
+    // داده می‌شود) سقف IP معاف است تا هارنس تست کامل بتواند اجرا شود؛ سقف شماره
+    // (۵ در ساعت) همچنان کامل برقرار است. در عملیات واقعی سقف IP بدون استثنا
+    // اعمال می‌شود. (نسخه ۱۴.۰)
+    if (!DEV_SHOW_OTP) {
+      const ipLimit = rateLimit(`otp:ip:${clientIp(req)}`, 20, 60 * 60 * 1000)
+      if (!ipLimit.allowed) throw new ApiError('درخواست‌های بیش از حد از این IP', 429, 'RATE_LIMIT')
+    }
 
     const code = String(randomInt(100000, 1000000))
     // ابطال کدهای قبلی مصرف‌نشده همان شماره
