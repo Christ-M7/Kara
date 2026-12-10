@@ -32,6 +32,20 @@ const VIEWS: AiChartView[] = [
   'waterfall',
   'seasonality',
   'cohorts',
+  // نسخه ۱۰.۰ — نسل سوم چارت هوشمند
+  'funnel',
+  'treemap',
+  'scatter',
+  'gauge',
+  // نسخه ۱۱.۰ — نسل چهارم چارت هوشمند
+  'money_flow',
+  'customer_matrix',
+  'revenue_mix',
+  'activity_calendar',
+  // نسخه ۱۲.۰ — نسل پنجم چارت هوشمند
+  'ensemble',
+  'yoy_cumulative',
+  'invoice_histogram',
 ]
 
 const CANONICAL: Record<AiChartView, { title: string; chartType: AiChartSpec['chartType']; defaultRange: 6 | 12 }> = {
@@ -47,6 +61,17 @@ const CANONICAL: Record<AiChartView, { title: string; chartType: AiChartSpec['ch
   waterfall: { title: 'آبشاری سود و زیان ۱۲ ماه', chartType: 'bar', defaultRange: 12 },
   seasonality: { title: 'فصلی‌بودن فروش', chartType: 'radial', defaultRange: 12 },
   cohorts: { title: 'نگهداشت مشتریان هم‌گروهی', chartType: 'bar', defaultRange: 12 },
+  funnel: { title: 'قیف چرخه فاکتور', chartType: 'bar', defaultRange: 12 },
+  treemap: { title: 'نقشه درختی هزینه‌ها', chartType: 'radial', defaultRange: 12 },
+  scatter: { title: 'پراکندگی مبلغ × روز وصول', chartType: 'line', defaultRange: 12 },
+  gauge: { title: 'گیج تحقق هدف ماه', chartType: 'radial', defaultRange: 12 },
+  money_flow: { title: 'نقشه جریان پول', chartType: 'area', defaultRange: 12 },
+  customer_matrix: { title: 'ماتریس ارزش مشتری', chartType: 'line', defaultRange: 12 },
+  revenue_mix: { title: 'ترکیب وصول ماهانه', chartType: 'area', defaultRange: 12 },
+  activity_calendar: { title: 'تقویم فعالیت', chartType: 'bar', defaultRange: 12 },
+  ensemble: { title: 'پیش‌بینی اجتماع سه‌مدله', chartType: 'line', defaultRange: 12 },
+  yoy_cumulative: { title: 'تجمعی ۱۲ ماه در برابر سال قبل', chartType: 'area', defaultRange: 12 },
+  invoice_histogram: { title: 'توزیع مبالغ فاکتورها', chartType: 'bar', defaultRange: 12 },
 }
 
 export const AI_CHART_SUGGESTIONS = [
@@ -61,6 +86,17 @@ export const AI_CHART_SUGGESTIONS = [
   'آبشاری سود و زیان',
   'فصلی‌بودن فروش',
   'نگهداشت مشتریان',
+  'قیف چرخه فاکتور',
+  'نقشه درختی هزینه‌ها',
+  'پراکندگی مبلغ و روز وصول',
+  'گیج تحقق هدف ماه',
+  'نقشه جریان پول',
+  'ماتریس ارزش مشتری',
+  'ترکیب وصول ماهانه',
+  'تقویم فعالیت',
+  'پیش‌بینی اجتماع',
+  'تجمعی سال قبل',
+  'توزیع مبالغ فاکتورها',
 ]
 
 // ─── نرمال‌سازی متن فارسی — ارقام، ی/ک عربی، نیم‌فاصله ───
@@ -87,7 +123,18 @@ function parseByRules(rawQuery: string): ParsedSpec {
 
   // تشخیص نمای چارت — ترتیب از اختصاصی‌ترین به عمومی‌ترین
   let view: AiChartView | null = null
-  if (/هم‌?گروه|نگهداشت|کوهورت|بازگشت مشتری/.test(q)) view = 'cohorts'
+  if (/هیستوگرام|توزیع مبلغ|توزیع فاکتور/.test(q)) view = 'invoice_histogram'
+  else if (/تجمعی|سال قبل|rolling|yoy/.test(q)) view = 'yoy_cumulative'
+  else if (/اجتماع|سه مدل|سه‌مدله|خطای آزمون|mape/.test(q)) view = 'ensemble'
+  else if (/تقویم|کالندر|روزهای ماه/.test(q)) view = 'activity_calendar'
+  else if (/ماتریس|ربع|quadrant|جریان مشتری/.test(q)) view = 'customer_matrix'
+  else if (/جریان پول|سانکی|sankey|مسیر پول/.test(q)) view = 'money_flow'
+  else if (/ترکیب وصول|در انتظار وصول|وصول ماهانه/.test(q)) view = 'revenue_mix'
+  else if (/گیج|هدف ماه|تحقق هدف/.test(q)) view = 'gauge'
+  else if (/پراکندگی|پخش|همبستگی|مبلغ.*روز|روز.*وصول|اسکاتر/.test(q)) view = 'scatter'
+  else if (/درختی|تری‌مپ|treemap|نقشه هزینه/.test(q)) view = 'treemap'
+  else if (/قیف|فانل|چرخه فاکتور|مسیر پرداخت/.test(q)) view = 'funnel'
+  else if (/هم‌?گروه|نگهداشت|کوهورت|بازگشت مشتری/.test(q)) view = 'cohorts'
   else if (/فصلی|فصل|فصلی‌بودن|رادار/.test(q)) view = 'seasonality'
   else if (/آبشاری|آبشار|waterfall/.test(q)) view = 'waterfall'
   else if (/سود|زیان/.test(q)) view = 'pnl'
@@ -144,6 +191,17 @@ async function classifyWithAi(query: string): Promise<AiChartSpec> {
           '- waterfall: آبشاری سود و زیان ۱۲ ماه (درآمد تا هزینه‌ها تا سود خالص)',
           '- seasonality: فصلی‌بودن فروش بر ماه‌های شمسی (رادار ۱۲ ماهه)',
           '- cohorts: نگهداشت مشتریان هم‌گروهی (بازگشت مشتریان در ماه‌های بعد)',
+          '- funnel: قیف چرخه فاکتور (مسیر پیش‌نویس تا صدور تا ارسال تا پرداخت)',
+          '- treemap: نقشه درختی هزینه‌ها (سهم بصری هر دسته هزینه)',
+          '- scatter: پراکندگی مبلغ فاکتور × روز وصول (الگوی سرعت وصول)',
+          '- gauge: گیج تحقق هدف ماهانه درآمد',
+          '- money_flow: نقشه جریان پول (درآمد تا دسته‌های هزینه تا سود خالص — Sankey)',
+          '- customer_matrix: ماتریس ارزش مشتری (چهار ربع قهرمان/نوظهور/نیازمند توجه/خفته)',
+          '- revenue_mix: ترکیب وصول ماهانه (پرداخت‌شده در برابر در انتظار وصول)',
+          '- activity_calendar: تقویم فعالیت ماهانه (نقشه حرارتی روزها)',
+          '- ensemble: پیش‌بینی اجتماع سه‌مدله با آزمون پیوسته و باند اطمینان',
+          '- yoy_cumulative: تجمعی دوازده‌ماهه در برابر دوره هم‌طول سال قبل',
+          '- invoice_histogram: هیستوگرام توزیع مبالغ فاکتورهای پرداخت‌شده',
           '',
           'خروجی دقیقاً این JSON باشد:',
           '{"view":"...","range":6,"title":"...","narration":"..."}',
