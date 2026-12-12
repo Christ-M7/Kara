@@ -34,6 +34,34 @@ const VIEWS = [
   'waterfall',
   'seasonality',
   'cohorts',
+  // نسخه ۱۱.۰ — نسل چهارم چارت هوشمند
+  'money_flow',
+  'customer_matrix',
+  'revenue_mix',
+  'activity_calendar',
+  // نسخه ۱۵.۰ — همگام‌سازی با استودیو ۳۳ نما: نسل‌های سوم تا هشتم نیز تحلیل هوشمند می‌پذیرند
+  'funnel',
+  'treemap',
+  'scatter',
+  'gauge',
+  'ensemble',
+  'yoy_cumulative',
+  'invoice_histogram',
+  'root_cause',
+  'payment_latency',
+  'velocity_trend',
+  'customer_bump',
+  'expense_forecast',
+  'cash_runway',
+  'expected_cash',
+  'quote_conversion',
+  'payment_rhythm',
+  'growth_decomposition',
+  // نسخه ۱۶.۰ — نسل نهم چارت هوشمند
+  'revenue_concentration',
+  'vat_forecast',
+  'weekday_rhythm',
+  'cheque_risk',
 ] as const
 type InsightView = (typeof VIEWS)[number]
 
