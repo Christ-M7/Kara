@@ -6,9 +6,12 @@
 
 import { runDueRecurrences } from './recurrence'
 import { evaluateAlerts } from './alerts'
+import { runWeeklyDigestNotifications } from './digest'
 
 const FIRST_TICK_MS = 15_000 // فرصت برای آماده‌سازی دیتابیس (predev db:ensure)
 const TICK_MS = 60_000
+// خلاصهٔ هفتگی دورهای (نسخهٔ ۱۵.۰) — پنجرهٔ بررسی هر تیک؛ خود اعلان ضدتکرار هفتگی دارد
+const DIGEST_WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 export function startScheduler(): void {
   const g = globalThis as { __karaScheduler?: boolean }
@@ -34,6 +37,21 @@ export function startScheduler(): void {
       }
     } catch (error) {
       console.error('[scheduler] خطای ارزیابی هشدارهای هوشمند:', error)
+    }
+    try {
+      // نسخه ۱۵.۰: خلاصهٔ هفتگی دورهای — اعلان WEEKLY_DIGEST با گارد ضدتکرار هفتگی
+      // اجرای سبک: فقط در تیک‌هایی که به مرز هفته می‌خورند بررسی می‌شود
+      const digestState = g as { __karaDigestLastRun?: number }
+      const last = digestState.__karaDigestLastRun ?? 0
+      if (Date.now() - last >= DIGEST_WEEK_MS - 2 * TICK_MS) {
+        digestState.__karaDigestLastRun = Date.now()
+        const created = await runWeeklyDigestNotifications()
+        if (created > 0) {
+          console.log(`[scheduler] ${created} اعلان خلاصهٔ هفتگی ساخته شد`)
+        }
+      }
+    } catch (error) {
+      console.error('[scheduler] خطای ساخت خلاصهٔ هفتگی:', error)
     }
   }
 
