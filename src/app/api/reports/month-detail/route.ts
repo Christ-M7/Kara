@@ -11,6 +11,8 @@ import { last12Months } from '@/lib/jalali'
   خلاصهٔ مبلغ/شمارش + ترکیب وضعیت + برترین‌ها + فهرست فاکتورهای همان ماه را
   می‌دهد. مبنا هم‌سو با موتور چارت است: صادرشده = issueDate ?? createdAt
   (پیش‌فاکتور و ابطال‌شده خارج از جریان) و پرداخت = PAID با paidAt.
+  نسخه ۱۶.۰ — رفع باگ برترین‌های ماه: کوئری فقط name مشتری را برمی‌گزید ولی
+  کلید تجمیع customer.id بود — select به { id, name } گسترش یافت.
 */
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -55,7 +57,7 @@ export async function GET(req: NextRequest) {
         createdAt: true,
         paidAt: true,
         dueDate: true,
-        customer: { select: { name: true } },
+        customer: { select: { id: true, name: true } },
       },
       orderBy: [{ issueDate: 'desc' }, { createdAt: 'desc' }],
       take: 2000,
