@@ -55,6 +55,38 @@ export function jalaliMonthNum(d: Date): number {
   }
 }
 
+// سال شمسی — با همان قرارداد کش روزانه (نسخهٔ ۱۸.۰ برای پروژهٔ پایان سال مالی)
+const jYearFmt = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric' })
+  } catch {
+    return null
+  }
+})()
+
+const jYearCache = new Map<string, number>()
+
+/** سال شمسی (مثلاً ۱۴۰۴) — تاریخ نامعتبر → ۰ */
+export function jalaliYearNum(d: Date): number {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return 0
+  const key = d.toISOString().slice(0, 10)
+  const cached = jYearCache.get(key)
+  if (cached !== undefined) return cached
+  if (!jYearFmt) return 0
+  try {
+    const parts = jYearFmt.formatToParts(d)
+    const y = parts.find((p) => p.type === 'year')
+    const n = y ? Number(y.value.replace(/[^\d]/g, '')) : 0
+    if (n > 0) {
+      jYearCache.set(key, n)
+      return n
+    }
+    return 0
+  } catch {
+    return 0
+  }
+}
+
 // ─── تشخیص ناهنجاری آماری — z-score روی سری ماهانه/روزانه ───
 // آستانه پیش‌فرض ۱.۸: خطای نوع اول پایین و حساسیت کافی برای داده‌های کسب‌وکار کوچک.
 // حداقل ۴ نقطه — با داده کمتر، هر «ناهنجاری» عملاً نویز است.
@@ -207,7 +239,8 @@ export type AlertRuleLite = { type: string; threshold: number; lastFiredAt: Date
 export function shouldFire(rule: AlertRuleLite, value: number, now: Date): boolean {
   if (!Number.isFinite(value) || !Number.isFinite(rule.threshold)) return false
   // قرارداد پسوند نوع: «_LT» یعنی آتش زیر آستانه، بقیه «_GT» یعنی آتش بالای آستانه
-  const ltTypes = new Set(['WALLET_LT', 'EXPECTED_CASH_30D_LT', 'RUNWAY_DAYS_LT'])
+  // نسخهٔ ۱۸.۰: HEALTH_SCORE_LT (نمرهٔ سلامت مالی) به خانوادهٔ آستانهٔ زیرین پیوست
+  const ltTypes = new Set(['WALLET_LT', 'EXPECTED_CASH_30D_LT', 'RUNWAY_DAYS_LT', 'HEALTH_SCORE_LT'])
   const crossed = ltTypes.has(rule.type) ? value < rule.threshold : value >= rule.threshold
   if (!crossed) return false
   if (rule.lastFiredAt === null) return true
