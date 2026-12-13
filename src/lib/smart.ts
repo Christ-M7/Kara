@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// موتور هوشمند کارا (نسخه ۱۰.۰) — توابع محض بدون وابستگی خارجی
+// موتور هوشمند کارا (نسخه ۹.۰) — توابع محض بدون وابستگی خارجی
 // هر تابع این فایل باید:
 //  ۱) کاملاً قطعی باشد (بدون Date.now / Math.random / fetch) تا در harness تست‌پذیر باشد
 //  ۲) هم روی سرور و هم روی کلاینت قابل استفاده باشد (بدون import سرور/کلاینت)
@@ -206,7 +206,9 @@ export type AlertRuleLite = { type: string; threshold: number; lastFiredAt: Date
 /** آیا قاعده با مقدار فعلی باید اعلان بسازد؟ — محض و تست‌پذیر */
 export function shouldFire(rule: AlertRuleLite, value: number, now: Date): boolean {
   if (!Number.isFinite(value) || !Number.isFinite(rule.threshold)) return false
-  const crossed = rule.type === 'WALLET_LT' ? value < rule.threshold : value >= rule.threshold
+  // قرارداد پسوند نوع: «_LT» یعنی آتش زیر آستانه، بقیه «_GT» یعنی آتش بالای آستانه
+  const ltTypes = new Set(['WALLET_LT', 'EXPECTED_CASH_30D_LT', 'RUNWAY_DAYS_LT'])
+  const crossed = ltTypes.has(rule.type) ? value < rule.threshold : value >= rule.threshold
   if (!crossed) return false
   if (rule.lastFiredAt === null) return true
   return now.getTime() - rule.lastFiredAt.getTime() >= ALERT_COOLDOWN_MS
