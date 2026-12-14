@@ -1,29 +1,45 @@
-# وضعیت همگام‌سازی مخزن کارا (نسخهٔ ۲۰.۰)
+# وضعیت همگام‌سازی مخزن کارا (نسخهٔ ۲۱.۰ — فاز ۲)
 
-**مرجع محتوا: مخزن محلی** — کامیت `cf2daa3` روی شاخهٔ `main` (کارخانهٔ اصلی توسعه).
-این مخزن GitHub در محیط اجرای فعلی به‌دلیل نبود اعتبارنامهٔ push از طریق API همگام می‌شود و هر بچ یک کامیت مستقل خودبسنده است.
+**مرجع محتوا: مخزن محلی** — شاخهٔ `main` (کارخانهٔ اصلی توسعه).
+این مخزن GitHub در محیط اجرای فعلی به‌دلیل نبود اعتبارنامهٔ push از طریق API همگام می‌شود و هر بچ باید خودبسنده باشد.
+⚠️ فاز ۲ همراه با بچ فاصلهٔ نسخهٔ ۲۰→۲۱ (۱۹ فایل) هنوز به این مخزن نرسیده است؛ ارسال جزئی فایل‌های تکی، درخت وابستگی را می‌شکند (مثلاً `invoice-filters.ts` به `toLatinDigits` نسخهٔ تازهٔ `money.ts` نیاز دارد). بنابراین تا رسیدن push کامل، هیچ بچ کدی به این مخزن ارسال نشده است.
 
-## وضعیت نهایی محلی (راستی‌آزمایی‌شده در سندباکس تازه)
+## فاز ۲ (نسخهٔ ۲۱.۰) — ماژول فاکتور فوق‌پیشرفته — کامل‌شده در مخزن محلی
 
-- هارنس سرتاسری: **۸۵۳ چک در ۴۶ مجموعه (S1 تا S46) — پاس کامل**
-- دود-تست نسخهٔ ۲۰: **۵۷ چک — پاس کامل** (v19: ۵۵، v18: ۴۲، v17: ۸۴ — پاس)
-- `tsc --noEmit` و `eslint` — بدون خطا
-- راستی‌آزمایی مرورگری تازه: ورود OTP، ساخت سازمان، داشبورد با کارت‌ها، چارت‌ساز هوشمند با دستور «نظم پرداخت مشتریان» → نمای `payment_punctuality` — **صفر خطای کنسول**
+۱. **جستجوی سمت سرور** (`GET /api/invoices?q=`): نام مشتری (شامل) + شماره فاکتور + مبلغ کل دقیق؛ نرمال‌سازی ارقام فارسی/عربی و جداکنندهٔ هزارگان («۱۲٬۵۰۰» → ۱۲۵۰۰).
+۲. **صفحه‌بندی واقعی**: `page`/`pageSize` (۵ تا ۱۰۰، پیش‌فرض ۲۵) + `total`/`pages` — پایان سقف ۲۰۰ ردیف؛ سازگار با عقب (کلید `invoices` حفظ شده).
+۳. **مرتب‌سازی**: `newest | oldest | amount_high | amount_low | due` (نزدیک‌ترین سررسید فقط اسناد دارای سررسید).
+۴. **بازهٔ تاریخ ثبت**: `from`/`to` با مرز روز به وقت رسمی ایران (+03:30 ثابت).
+۵. **counts**: شمارش هر وضعیت با توجه به جستجو/بازه — برای چیپ‌های فیلتر وضعیت.
+۶. **stats کل سازمان**: فاکتور ماه + جمع صادرشده + جمع پرداخت‌شده + **سررسید گذشته** (شمارش و مبلغ اسناد صادرشدهٔ سررسیدگذشته).
+۷. **اصلاح سررسید** (`PATCH`): `dueDate` قابل تعیین و قابل پاک‌کردن (null) برای پیش‌نویس/پیشفاکتور + اعتبارسنجی.
+۸. **سررسید هنگام ساخت** (`POST`): پذیرش `dueDate` اختیاری.
+۹. **خروجی CSV فیلترشده**: `status/q/from/to` — خروجی دقیقاً همان چیزی که کاربر می‌بیند + ستون «نوع» (پیشفاکتور/فاکتور) + برچسب QUOTE.
+۱۰. **UI نما**: جستجوی زندهٔ سرور با تأخیر ۳۵۰ms، شمارش‌ها روی فیلتر وضعیت، ترتیب نمایش، بازهٔ تاریخ، اندازهٔ صفحه (۱۰/۲۵/۵۰/۱۰۰)، نوار صفحه‌بندی (اول/قبل/بعد/آخر)، ستون سررسید با برچسب «سررسید گذشته»، کارت شاخص چهارم «سررسید گذشته»، دکمهٔ «حذف فیلترها»، فیلد سررسید در دیالوگ ساخت/اصلاح.
+۱۱. **موتور مشترک جدید**: `src/lib/invoice-filters.ts` — منبع واحد پارس/فیلتر/مرتب‌سازی برای لیست و خروجی (الگوی invoice-items).
 
-## باگ‌های شناسایی و رفع‌شده در v20.0
+## راستی‌آزمایی فاز ۲ (همه پاس)
 
-۱. ورودی‌های نسل دوازدهم مشاور (ticket/custProfit/counterparty/dso) از v19 به AdvisorPanel وصل نشده بودند — چهار قاعدهٔ v19 نخستین‌بار در UI فعال شدند + آیکون‌های جاماندهٔ قواعد v18/v19 تکمیل شد.
-۲. آغاز زنجیرهٔ نسل دهم چارت‌ساز با `if` مستقل بود؛ درج کلیدواژه‌های نسل سیزدهم در رأس زنجیره با پیوند `else if` اصلاح شد (الگوی clobbered در دود-تست پیش از کامیت گرفته شد).
-۳. هر دو نوع هشدار `_LT` جدید (ONTIME_SHARE_LT / STABILITY_SCORE_LT) از ابتدا به خانوادهٔ آستانهٔ زیرین `shouldFire` پیوستند — پیشگیری از تکرار الگوی خطای HEALTH_SCORE_LT نسخهٔ ۱۸.
+- دود-تست نسخهٔ ۲۱: **۷۴ چک — پاس کامل** (۱۷ چک محض موتور فیلتر + ۵۷ چک API شامل جستجو/صفحه‌بندی/مرتب‌سازی/بازه/counts/stats/اصلاح سررسید/حذف/کپی/تبدیل/CSV/گاردهای نقش و وضعیت)
+- رگرسیون نسخهٔ ۲۰: **۵۷ چک — پاس کامل**
+- `eslint` — بدون خطا
+- راستی‌آزمایی مرورگری: بارگذاری نما، جستجوی زنده (نتیجه‌دار و بی‌نتیجه)، ساخت فاکتور از دیالوگ با فیلد سررسید جدید (۲۵۰٬۰۰۰ → ۲۷۵٬۰۰۰ با مالیات ۱۰٪ سمت سرور)، ستون سررسید با تاریخ جلالی، نوار صفحه‌بندی، کارت سررسیدگذشته — همگی سالم.
+  - یافتهٔ جانبی: SW نسخهٔ `kara-v3.0.0` استاتیک‌های dev را کش‌محور نگه می‌دارد و پس از ویرایش کد، مرورگر بستهٔ کهنه می‌بیند؛ در توسعه، unregister کردن SW لازم بود. در انتشار واقعی، نام فایل‌های چانک نسخه‌دار تغییر می‌کند و با bump نسخهٔ SW مشکلی نیست.
 
-## فایل‌های رسیده به GitHub (خودبسنده)
+## وضعیت نهایی محلی (راستی‌آزمایی‌شده)
 
-- بچ نسل دوازدهم (جلسهٔ پیش): `src/lib/ticket.ts` · `src/lib/custprofit.ts` · `src/lib/counterparty.ts` · `src/lib/dso.ts`
-- بچ ۱ نسل سیزدهم (کامیت `138cc96`): `src/lib/punctuality.ts` · `src/lib/discount.ts` · `src/lib/stability.ts` · `src/lib/baddebt.ts`
-- بچ ۲ هستهٔ هشدار (کامیت `d129bfc`): `src/lib/smart.ts` (خانوادهٔ آستانهٔ زیرین) · `src/lib/alerts.ts` (۴ نوع هشدار نسل سیزدهم با متریک‌های زمان‌بند)
+- دود-تست‌های نسخه‌های ۱۷ تا ۲۱: پاس کامل
+- هارنس سرتاسری v20: **۸۵۳ چک در ۴۶ مجموعه — پاس** (اجرا هنگام انتشار نسخهٔ ۲۰؛ کد پایه در فاز ۲ فقط در ماژول فاکتور تغییر کرده و با v21-smoke پوشش داده شده)
 
-## در انتظار همگام‌سازی (کامل در مخزن محلی موجودند)
+## باگ‌های فاز ۲ که در تست گرفته شد
 
-`src/lib/types.ts` · `src/lib/advisor.ts` (اتاق تصمیم ۳۱ قاعده) · `src/app/api/reports/charts/route.ts` · `src/app/api/charts/ai/route.ts` (۵۳ نما) · `src/app/api/charts/insight/route.ts` · `src/components/kara/charts/SmartCharts.tsx` · `src/components/kara/views/DashboardView.tsx` · `src/components/kara/views/AlertRulesSection.tsx` · `src/components/kara/shell/AppShell.tsx` (فوتر v20) · `src/components/kara/advisor/AdvisorPanel.tsx` · `src/components/kara/charts/kit.tsx` · `scripts/kara-harness.ts` (S46) · `scripts/v20-smoke.ts` · `scripts/v19-smoke.ts` · `README.md` · `docs/MODULES.md` · `docs/ARCHITECTURE.md` و فایل‌های فاصلهٔ نسخه‌های ۱۷/۱۸ (۱۷ فایل UI و اسکریپت)
+۱. هفت چک نخست دود-تست به‌دلیل انتظارات نادرست آزمون شکست خوردند (شکل پاسخ مسیر صدور `{ok, number}` است نه سند؛ حداقل pageSize سرور ۵ است؛ `Response.text()` طبق استاندارد fetch خود BOM را حذف می‌کند) — آزمون اصلاح شد، کد سالم بود.
+۲. کش SW محیط توسعه (بند بالا) — رفتار درست در انتشار، مستندسازی شد.
+
+## در انتظار همگام‌سازی به GitHub (کامل در مخزن محلی موجودند)
+
+- **بچ فاصلهٔ v20→v21pre (کامیت محلی `db88a56`)**: `docs/MODULES.md` · `prisma/schema.prisma` (currencyUnit) · `src/app/api/invoices/[id]/cancel/route.ts` · `src/app/api/invoices/[id]/route.ts` (گام اول) · `src/app/api/invoices/route.ts` (گام اول) · `src/app/api/me/route.ts` · `src/app/api/invoices/export/route.ts` · `src/lib/invoice-items.ts` · `src/lib/labels.ts` · `src/lib/money.ts` (دو-واحدی) · `src/lib/types.ts` و بقیهٔ ۱۹ فایل کامیت
+- **فاز ۲ (v21)**: `src/lib/invoice-filters.ts` (جدید) · `src/app/api/invoices/route.ts` · `src/app/api/invoices/[id]/route.ts` · `src/app/api/invoices/export/route.ts` · `src/components/kara/views/InvoicesView.tsx` · `scripts/v21-smoke.ts`
+- **فاصله‌های قدیمی‌تر (از v17/v18/v20)**: `src/lib/types.ts` · `src/lib/advisor.ts` · `src/app/api/reports/charts/route.ts` · `src/app/api/charts/ai/route.ts` · `src/app/api/charts/insight/route.ts` · `src/components/kara/charts/SmartCharts.tsx` · `src/components/kara/views/DashboardView.tsx` · `src/components/kara/views/AlertRulesSection.tsx` · `src/components/kara/shell/AppShell.tsx` · `src/components/kara/advisor/AdvisorPanel.tsx` · `src/components/kara/charts/kit.tsx` · `scripts/kara-harness.ts` · `scripts/v17..v20-smoke.ts` · `README.md` · `docs/*`
 
 **راه استاندارد همگام‌سازی کامل**: از محیط دارای اعتبارنامه، `git push origin main` روی مخزن محلی (ریموت `origin = https://github.com/Christ-M7/Kara.git`) اجرا شود — محتوای محلی مرجع است و تاریخچهٔ محلی در ادغام نهایی authoritative است.
