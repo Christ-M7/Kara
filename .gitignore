@@ -58,6 +58,10 @@ server.log
 /db/*.db
 /db/*.db-journal
 /db/*.sqlite
+# فاز P2: فایل‌های هم‌پشتیبان WAL/SHM دادهٔ زندهٔ فرایندند و در مخزن جایی ندارند —
+# کامیت‌شدنشان هر کامیت را با چرخش چندمگابایتی آلوده می‌کرد (باگ بهداشتی مخزن)
+/db/*.db-wal
+/db/*.db-shm
 
 # sandbox-local artifacts
 /.zscripts
@@ -67,3 +71,11 @@ server.log
 # upload folder — فایل‌های باینری موقت کاربر و اسکرین‌شات‌های تست
 upload/
 tool-results/
+
+# فاز P4: اسکرین‌شات‌های راستی‌آزمایی محیط آزمون — artifact محلی‌اند نه محصول
+p1-browser-verify.png
+p2-browser-verify.png
+p2-mobile-verify.png
+p3-browser-verify.png
+p3-mobile-verify.png
+p3-offline-banner.png
