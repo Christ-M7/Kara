@@ -27,7 +27,7 @@ echo "SERVER-READY"
 timeout 120 bun run db:seed 2>&1 | tail -2 || true
 
 if [ "$#" -gt 0 ]; then SUITES="$*"; else
-  SUITES="kara-harness p1-guard-test p2-smoke p3-smoke p4-smoke p5-smoke p6-smoke backup-drill v44-smoke"
+  SUITES="kara-harness p1-guard-test p2-smoke p3-smoke p4-smoke p5-smoke p6-smoke p7-smoke backup-drill v44-smoke"
 fi
 FAILED=""
 for suite in $SUITES; do
